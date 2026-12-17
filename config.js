@@ -4,12 +4,9 @@
 window.APP_CONFIG = {
   clientId: "598ea952-e9df-4684-a109-85832dc34e59",   // Entra > App registrations > your app > Application (client) ID
   tenantId: "d3ab4c65-3ba1-4c04-98fd-66a0c7730cdf",   // same page > Directory (tenant) ID
-  // Data is stored in the OneDrive of it.helpdesk@syayasan.edu.bn (Microsoft Lists > My lists)
-  site: {
-    host: "syayasanedu-my.sharepoint.com",
-    path: "/personal/it_helpdesk_syayasan_edu_bn",
-    id: "syayasanedu-my.sharepoint.com,594ff947-6347-4b7c-aacd-5ad1ba92f148,ab523b4e-0539-4467-b562-610efda39f57"
-  },
+  // Data is stored as files in the OneDrive of the account below, folder "Ipad SYSHHB".
+  // The three IDs are shown in Tetapan after the folders are created; paste them here.
+  store: { owner: "it.helpdesk@syayasan.edu.bn", driveId: "", dataId: "", controlId: "" },
   admins: ["it.helpdesk@syayasan.edu.bn", "zulfa.zaini@syayasan.edu.bn"],
   // Other systems shown in the sidebar (edit or add your own)
   links: [

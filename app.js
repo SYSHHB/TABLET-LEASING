@@ -119,10 +119,19 @@ const NOWORK = [0,5]; // Sunday, Friday: never bookable
 const noWork = d => NOWORK.includes(parse(d).getDay());
 const isClosed = d => noWork(d) || S.settings.closed.includes(d) || (!(S.settings.opened||[]).includes(d) && S.settings.offDays.includes(parse(d).getDay()));
 function earliest(){ // first bookable date = today + N working days
-  let d=today(), n=S.settings.leadDays;
+  let d=today(), n=leadDays();
   while(n>0){ d=addDays(d,1); if(!isClosed(d)) n--; }
   while(isClosed(d)) d=addDays(d,1);
   return d;
+}
+const leadDays = () => Math.max(2,+S.settings.leadDays||0);   // never less than 2 working days
+const soonText = () => lang==='ms'
+  ? `Terlalu awal. Tempahan mesti sekurang-kurangnya ${leadDays()} hari bekerja sebelum tarikh penggunaan.`
+  : `Too soon. Book at least ${leadDays()} working days before the date of use.`;
+function warnSoon(d){
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0;color:#b42318">⚠️ ${lang==='ms'?'Tidak boleh ditempah':'Cannot book'}</h3>
+    <p><b>${dmy(d)}</b></p><p>${soonText()}</p><p>${lang==='ms'?'Tarikh paling awal':'Earliest date'}: <b>${dmy(earliest())}</b></p>
+    <div class="row" style="justify-content:flex-end"><button class="pri" data-a="closem">OK</button></div></div></div>`;
 }
 function segments(from,to,start,end){
   const out=[]; for(let d=from; d<=to; d=addDays(d,1)) out.push({d, s:d===from?mins(start):0, e:d===to?mins(end):1440});
@@ -171,15 +180,17 @@ function DemoStore(){
   };
 }
 
-/* ---------- storage: Microsoft Entra sign-in + SharePoint lists (Microsoft Graph) ----------
-   IPadBookings : one item per booking   (each user sees and edits only their own)
-   IPadSlots    : date/time/quantity     (everyone reads, each user edits only their own)
-   IPadControl  : settings and IT decisions (staff read only, site owners write)          */
-const LISTS = ['IPadBookings','IPadSlots','IPadControl'];
-function SharePointStore(){
+/* ---------- storage: Microsoft Entra sign-in + files in a OneDrive folder (Microsoft Graph) ----------
+   OneDrive of CFG.store.owner, folder "Ipad SYSHHB":
+     Bookings : b-<ID>.json, one file per booking           (shared with staff: can edit)
+     Control  : settings.json and d-<ID>.json IT decisions  (shared with staff: can view only) */
+const ROOT = 'Ipad SYSHHB';
+const FREED = ['rejected','cancelled','returned'];
+function OneDriveStore(){
   const GRAPH='https://graph.microsoft.com/v1.0', SCOPES=['User.Read','Sites.ReadWrite.All'];
   const redirectUri = location.origin + location.pathname.replace(/index\.html$/,'');
-  let pca, account, me, siteId, cb, timer, lastJson='', raw={bookings:[],slots:[],control:[]};
+  let pca, account, me, ids={...CFG.store}, cb, timer, lastJson='', raw={data:[],control:[]};
+  const cache={};
   const load = src => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
   const pending={}; // parallel requests share one token call
   function token(scopes){
@@ -199,58 +210,79 @@ function SharePointStore(){
       return new Promise(()=>{}); // the page is leaving
     }
   }
-  async function api(url,method='GET',body,scopes=SCOPES){
-    const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(scopes),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-    if(!r.ok){ const j=await r.json().catch(()=>({})); const list=(url.match(/\/lists\/(IPad\w+)/)||[])[1];
-      const err=new Error(r.status===403&&list ? `Akses ditolak pada senarai ${list} untuk ${me.email} (${method==='GET'?'baca':'simpan'}). Minta IT semak kebenaran senarai.` : (j.error&&j.error.message)||('Ralat '+r.status)); err.status=r.status; throw err }
+  const fail = (status,message) => Object.assign(new Error(message),{status});
+  async function api(url,method='GET',body,what){
+    const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(SCOPES),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+    if(!r.ok){
+      const j=await r.json().catch(()=>({}));
+      if(r.status===403) throw fail(403,`Akses ditolak pada folder ${what||ROOT} untuk ${me.email} (${method==='GET'?'baca':'simpan'}). Minta IT kongsi folder itu.`);
+      throw fail(r.status,(j.error&&j.error.message)||('Ralat '+r.status));
+    }
     return r.status===204?null:r.json();
   }
-  async function site(){
-    if(!siteId) siteId=CFG.site.id||(await api(`/sites/${CFG.site.host}:${CFG.site.path}`)).id;
-    return siteId;
+  const isOwner = () => me.email===lc(CFG.store.owner);
+  const ready = () => !!(ids.driveId&&ids.dataId&&ids.controlId);
+  async function find(){ // the storage owner can look the folders up by name before config.js is filled in
+    if(ready()) return true;
+    if(!isOwner()) return false;
+    try{
+      const at=n=>api(`/me/drive/root:/${encodeURIComponent(ROOT)}/${n}`);
+      const [d,c]=[await at('Bookings'),await at('Control')];
+      ids={...ids,driveId:d.parentReference.driveId,dataId:d.id,controlId:c.id};
+      return true;
+    }catch(e){ if(e.status===404) return false; throw e }
   }
-  const itemsUrl = async list => `/sites/${await site()}/lists/${list}/items`;
-  async function all(list){
-    let url=(await itemsUrl(list))+'?expand=fields&$top=999', out=[];
-    while(url){ const j=await api(url); out=out.concat(j.value); url=j['@odata.nextLink'] }
-    return out.map(i=>{ let data={}; try{data=JSON.parse(i.fields.Data||'{}')}catch(e){}
-      return {itemId:+i.id, title:i.fields.Title, data, by:((i.createdBy&&i.createdBy.user&&i.createdBy.user.email)||'').toLowerCase()} });
+  const folder = k => `/drives/${ids.driveId}/items/${k==='data'?ids.dataId:ids.controlId}`;
+  const label = k => k==='data'?'Bookings':'Control';
+  async function all(k){ // every file in a folder; unchanged files come from memory
+    let url=folder(k)+'/children?$top=200', items=[];
+    while(url){ const j=await api(url,'GET',undefined,label(k)); items=items.concat(j.value); url=j['@odata.nextLink'] }
+    return (await Promise.all(items.filter(i=>i.name.endsWith('.json')).map(async i=>{
+      if(!cache[i.id]||cache[i.id].tag!==i.eTag){
+        try{ const r=await fetch(i['@microsoft.graph.downloadUrl']); if(!r.ok) return null; cache[i.id]={tag:i.eTag,data:await r.json()} }catch(e){ return null }
+      }
+      return {itemId:i.id, name:i.name.slice(0,-5), data:cache[i.id].data, at:i.createdDateTime,
+              by:lc(i.createdBy&&i.createdBy.user&&i.createdBy.user.email)};
+    }))).filter(Boolean);
   }
-  const add = async (list,title,data) => +(await api(await itemsUrl(list),'POST',{fields:{Title:title,Data:JSON.stringify(data)}})).id;
-  const set = async (list,itemId,data) => api(`${await itemsUrl(list)}/${itemId}/fields`,'PATCH',{Data:JSON.stringify(data)});
-  const del = async (list,itemId) => api(`${await itemsUrl(list)}/${itemId}`,'DELETE');
+  const put = (k,name,data,onlyNew) => api(`${folder(k)}:/${encodeURIComponent(name)}.json:/content${onlyNew?'?@microsoft.graph.conflictBehavior=fail':''}`,'PUT',data,label(k));
+  const del = (k,itemId) => api(`/drives/${ids.driveId}/items/${itemId}`,'DELETE',undefined,label(k));
 
-  function view(){
-    const control=Object.fromEntries(raw.control.map(c=>[c.title,c.data]));
-    const days={};
-    raw.slots.filter(x=>!(control[x.title]||{}).deleted).forEach(x=>{ const d=x.data; (days[d.d] ||= {items:{}}).items[x.title]={s:d.s,e:d.e,q:d.q} });
-    // Status comes from IT's record, never from the user's own item (except cancelling)
-    const bookings=raw.bookings.map(x=>{
-      const d=control[x.title]||{}, own=x.by||x.data.email;
-      return {...x.data, id:x.title, itemId:x.itemId, email:own, uid:own, ...d,
+  function combine(){ // bookings + IT decisions. Status comes from IT's file, except cancelling your own
+    const control=Object.fromEntries(raw.control.map(c=>[c.name,c.data]));
+    const list=raw.data.filter(x=>x.name.startsWith('b-')).map(x=>{
+      const id=x.name.slice(2), d=control['d-'+id]||{}, own=x.by||x.data.email;
+      return {...x.data, id, itemId:x.itemId, at:x.at, email:own, uid:own, ...d,
               status: x.data.status==='cancelled' ? 'cancelled' : (d.status||'pending')};
-    }).filter(b=>isStaff(control.settings,me)||b.email===me.email);
-    return {settings:{...(control.settings||{})}, days, bookings};
+    });
+    return {control,list};
   }
+  function daysOf(list){
+    const days={};
+    list.filter(b=>!b.deleted&&!FREED.includes(b.status)).forEach(b=>
+      segments(b.from,b.to,b.start,b.end).forEach(x=>{ (days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} }));
+    return days;
+  }
+  async function pull(){ const [data,control]=await Promise.all([all('data'),all('control')]); raw={data,control} }
   async function refresh(){
     if(!cb) return;
+    const missing={missing:true,settings:{},days:{},bookings:[]};
     try{
-      const [bookings,slots,control]=await Promise.all(LISTS.map(all));
-      raw={bookings,slots,control};
-      const d=view(), j=JSON.stringify(d);
+      if(!await find()) return cb(missing);
+      await pull();
+      const {control,list}=combine();
+      const d={settings:{...(control.settings||{})}, days:daysOf(list), bookings:list.filter(b=>isStaff(control.settings,me)||b.email===me.email)};
+      const j=JSON.stringify(d);
       if(j!==lastJson){ lastJson=j; cb(d) }
     }catch(e){
-      if(e.status===404) cb({missing:true,settings:{},days:{},bookings:[]});
-      else toast(e.status===403?'Tiada akses ke data peminjaman. Hubungi Bahagian IT.':e.message);
+      if(e.status===404) cb(missing);
+      else toast(e.message);
     }
   }
-  async function decide(id,patch){
-    raw.control=await all('IPadControl');
-    const c=raw.control.find(x=>x.title===id);
-    if(c) await set('IPadControl',c.itemId,{...c.data,...patch}); else await add('IPadControl',id,patch);
-  }
-  async function release(id){
-    for(const x of (await all('IPadSlots')).filter(x=>x.title===id)) await del('IPadSlots',x.itemId);
+  async function decide(name,patch){
+    raw.control=await all('control');
+    const c=raw.control.find(x=>x.name===name);
+    await put('control',name,{...(c&&c.data),...patch});
   }
   const shrink = src => new Promise(ok=>{ const i=new Image(); i.onload=()=>{ const c=document.createElement('canvas'); c.width=420; c.height=130; c.getContext('2d').drawImage(i,0,0,420,130); ok(c.toDataURL('image/png')) }; i.onerror=()=>ok(''); i.src=src });
 
@@ -277,31 +309,31 @@ function SharePointStore(){
     },
     async create(b){
       const [s,e]=[mins(b.start),mins(b.end)];
-      const usedBefore=async mine=>{ // count slots saved before mine, so two people cannot take the last iPad
-        const gone=new Set((await all('IPadControl')).filter(c=>c.data.deleted).map(c=>c.title));
-        const list=(await all('IPadSlots')).filter(x=>x.data.d===b.from && x.itemId<mine && !gone.has(x.title));
-        return peak(Object.fromEntries(list.map(x=>[x.itemId,x.data])),s,e);
-      };
-      if(S.settings.total - await usedBefore(Infinity) < b.qty) throw new Error('FULL');
-      b.id=uniqueId(b.id,(await all('IPadBookings')).map(x=>x.title));
-      const slot=await add('IPadSlots',b.id,{d:b.from,s,e,q:b.qty});
-      try{
-        if(S.settings.total - await usedBefore(slot) < b.qty) throw new Error('FULL');
-        await add('IPadBookings',b.id,{...b,signature:await shrink(b.signature)});
-      }catch(err){ await del('IPadSlots',slot); throw err }
+      const free=list=>S.settings.total-peak((daysOf(list)[b.from]||{}).items,s,e);
+      await pull();
+      if(free(combine().list) < b.qty) throw new Error('FULL');
+      const file={...b,signature:await shrink(b.signature)}, base=b.id;
+      let saved;
+      for(let n=1; !saved; n++){ // the ID is the file name, so two bookings can never share one
+        b.id=file.id=n===1?base:`${base}-${n}`;
+        try{ saved=await put('data','b-'+b.id,file,true) }catch(err){ if(err.status!==409||n>50) throw err }
+      }
+      await pull(); // only count bookings saved before mine, so two people cannot take the last iPad
+      const list=combine().list, mine=list.find(x=>x.id===b.id);
+      const earlier=list.filter(x=>x.id!==b.id && (!mine||x.at<mine.at||(x.at===mine.at&&x.id<b.id)));
+      if(free(earlier) < b.qty){ await del('data',saved.id); throw new Error('FULL') }
       await refresh();
     },
-    async update(id,patch,free){
-      // cancelling your own booking is written to your own item; everything else is an IT decision
-      const x=patch.status==='cancelled' ? (await all('IPadBookings')).find(x=>x.title===id && (x.by||x.data.email)===me.email) : null;
-      if(x) await set('IPadBookings',x.itemId,{...x.data,status:'cancelled'}); else await decide(id,patch);
-      if(free) await release(id);
+    async update(id,patch){
+      // cancelling your own booking is written to your own file; everything else is an IT decision
+      const x=patch.status==='cancelled' ? (await all('data')).find(x=>x.name==='b-'+id && (x.by||x.data.email)===me.email) : null;
+      if(x) await put('data',x.name,{...x.data,status:'cancelled'}); else await decide('d-'+id,patch);
       await refresh();
     },
     async purge(id){ // admin only: remove every trace
-      await release(id);
-      for(const list of ['IPadBookings','IPadControl'])
-        for(const x of (await all(list)).filter(x=>x.title===id)) await del(list,x.itemId);
+      await pull();
+      for(const x of raw.data.filter(x=>x.name==='b-'+id)) await del('data',x.itemId);
+      for(const x of raw.control.filter(x=>x.name==='d-'+id)) await del('control',x.itemId);
       await refresh();
     },
     async mail(to,subject,html){ // sent from the signed-in person's own mailbox; never redirects the page
@@ -311,17 +343,23 @@ function SharePointStore(){
       return r.ok;
     },
     async saveSettings(s){ await decide('settings',s); await refresh() },
-    siteId(){ return siteId||'' },
-    async setup(){ // admin, once: create the three lists
-      const id=await site(), scopes=['Sites.Manage.All'];
-      const have=(await api(`/sites/${id}/lists`,'GET',undefined,scopes)).value.map(l=>l.displayName);
-      for(const name of LISTS.filter(n=>!have.includes(n)))
-        await api(`/sites/${id}/lists`,'POST',{displayName:name,list:{template:'genericList'},columns:[{name:'Data',text:{allowMultipleLines:true,textType:'plain'}}]},scopes);
-      await refresh();
+    folderLine(){ return ready()?`store: { owner: "${CFG.store.owner}", driveId: "${ids.driveId}", dataId: "${ids.dataId}", controlId: "${ids.controlId}" },`:'' },
+    canSetup(){ return isOwner() },
+    async setup(){ // storage owner, once: create the folders in their own OneDrive
+      const drive=(await api('/me/drive')).id;
+      const make=async (parent,name,path)=>{
+        try{ return await api(`/drives/${drive}/items/${parent}/children`,'POST',{name,folder:{},'@microsoft.graph.conflictBehavior':'fail'}) }
+        catch(e){ if(e.status!==409) throw e; return api(`/me/drive/root:/${path}`) }
+      };
+      const root=await make('root',ROOT,encodeURIComponent(ROOT));
+      const d=await make(root.id,'Bookings',encodeURIComponent(ROOT)+'/Bookings');
+      const c=await make(root.id,'Control',encodeURIComponent(ROOT)+'/Control');
+      ids={...ids,driveId:drive,dataId:d.id,controlId:c.id};
+      lastJson=''; await refresh();
     }
   };
 }
-const store = DEMO ? DemoStore() : SharePointStore();
+const store = DEMO ? DemoStore() : OneDriveStore();
 let unwatch;
 
 /* ---------- install as an app ---------- */
@@ -368,9 +406,9 @@ function render(){
   (S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
 }
 function setupView(m){
-  m.innerHTML=S.user.admin
-    ? `<h2>Persediaan SharePoint</h2><div class="card"><p>Senarai SharePoint belum dibuat. Klik sekali untuk membuatnya, kemudian tetapkan kebenaran mengikut README.md (langkah 4).</p><button class="pri" data-a="setup">Buat senarai SharePoint</button></div>`
-    : `<div class="card">Sistem belum sedia. Sila hubungi Bahagian Teknologi Maklumat.</div>`;
+  m.innerHTML=!DEMO&&store.canSetup()
+    ? `<h2>Persediaan OneDrive</h2><div class="card"><p>Folder data belum dibuat. Klik sekali untuk membuatnya dalam OneDrive akaun ini.</p><button class="pri" data-a="setup">Buat folder OneDrive</button></div>`
+    : `<div class="card">Sistem belum sedia. Sila hubungi Bahagian Teknologi Maklumat.${S.user.admin?` <span class="mut">(Log masuk sebagai ${esc((CFG.store||{}).owner)} untuk persediaan.)</span>`:''}</div>`;
 }
 function loginScreen(app){
   app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
@@ -391,7 +429,8 @@ function calView(m){
     let cls,txt,dis=false;
     if(S.edit){ const shut=isClosed(d); dis=d<today()||noWork(d); cls=dis?'off':shut?'full':'ok'; txt=noWork(d)?t('nowork'):dis?t('soon'):shut?t('closed'):(lang==='ms'?'Buka':'Open') }
     else if(isClosed(d)){cls='off';txt=noWork(d)?t('nowork'):t('closed');dis=true}
-    else if(d<today()||(d<min&&!S.user.admin)){cls='off';txt=t('soon');dis=true}
+    else if(d<today()){cls='off';txt=t('soon');dis=true}
+    else if(d<min){cls='off';txt=t('soon')}
     else {cls=am+pm===0?'full':level(Math.min(am,pm)); txt=chip('am',am)+chip('pm',pm)}
     cells+=`<button class="day ${cls} ${S.sel===d?'sel':''}" data-a="day" data-d="${d}" ${dis?'disabled':''}><b>${i}</b><span>${txt}</span></button>`;
   }
@@ -447,8 +486,8 @@ function formView(m){
    <div class="fl"><span>LAIN-LAIN :</span><div>iPad</div></div>
    <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☐ PEMBELIAN &nbsp; ☒ SEWA</div></div>
    <div class="bar grey" style="margin:14px 0 4px">MAKLUMAT PEMINJAMAN</div>
-   <div class="grid2"><div><label>${t('from')}</label><input type="date" name="from" required value="${d.from}" min="${S.user.admin?today():earliest()}"></div>
-    <div><label>${lang==='ms'?'Sesi':'Session'}</label><select name="session">${SESS.map(k=>`<option value="${k}" ${d.session===k?'selected':''}>${sName(k)} (${sTime(k).join('–')})</option>`).join('')}</select></div></div>
+   <div class="grid2"><div><label>${t('from')}</label><input type="date" name="from" required value="${d.from}" min="${earliest()}"></div>
+    <div><label>${lang==='ms'?'Sesi':'Session'}</label><select name="session" required><option value="">-- ${lang==='ms'?'Pilih sesi':'Choose session'} --</option>${SESS.map(k=>`<option value="${k}" ${d.session===k?'selected':''}>${sName(k)} (${sTime(k).join('–')})</option>`).join('')}</select></div></div>
    <div style="margin-top:12px"><label>${t('qty')}</label><input type="number" name="qty" min="1" required value="${d.qty}" style="max-width:120px"> <b id="av"></b></div>
    <div style="margin-top:12px"><label>${t('purpose')}</label><textarea name="purpose" rows="2" required maxlength="300">${esc(d.purpose)}</textarea></div>
    <p style="margin-bottom:4px">Dengan ini saya</p>
@@ -464,7 +503,8 @@ function formView(m){
       [el('name'),ms?'Nama':'Name',!el('name').value.trim()],
       [el('jawatan'),ms?'Jawatan':'Position',!el('jawatan').value.trim()],
       [el('bahagian'),ms?'Bahagian':'Department',!el('bahagian').value.trim()],
-      [el('from'),t('from'),!el('from').value],
+      [el('from'),t('from'),!el('from').value||el('from').value<earliest()],
+      [el('session'),ms?'Sesi':'Session',!el('session').value],
       [el('qty'),t('qty'),!(+el('qty').value>=1)],
       [el('purpose'),ms?'Tujuan penggunaan':'Purpose',!el('purpose').value.trim()],
       [$('#ag'),ms?'Persetujuan':'Agreement',el('agree').value!=='yes'],
@@ -477,18 +517,20 @@ function formView(m){
   };
   const sync=()=>{
     const v=Object.fromEntries(new FormData(f)); Object.assign(draft,v);
-    draft.to=draft.from; [draft.start,draft.end]=sTime(draft.session);
-    const problem = !draft.from ? '—'
-      : draft.from<(S.user.admin?today():earliest()) ? (lang==='ms'?'Terlalu awal, pilih tarikh kemudian':'Too soon, pick a later date')
-      : isClosed(draft.from) ? t('closed') : '';
-    const free = problem?0:freeRange(S.days,draft.from,draft.to,draft.start,draft.end);
+    const soon = !!draft.from && draft.from<earliest();
+    draft.to=draft.from; [draft.start,draft.end]=draft.session?sTime(draft.session):['',''];
+    const problem = soon ? soonText() : draft.from&&isClosed(draft.from) ? t('closed') : '';
+    const chosen = !!(draft.from&&draft.session);
+    const free = chosen&&!problem ? freeRange(S.days,draft.from,draft.to,draft.start,draft.end) : 0;
     f.qty.max=free||1;
-    $('#av').textContent = problem || `${free} ${t('avail')}`;
-    $('#av').style.color = problem||+draft.qty>free ? '#b42318':'#166534';
-    $('#sb').disabled = !!problem || !(+draft.qty>=1) || +draft.qty>free || draft.agree==='no' || busy;
+    const over = chosen&&+draft.qty>free;
+    $('#av').textContent = problem || (chosen?`${free} ${t('avail')}`:(lang==='ms'?'Pilih tarikh dan sesi dahulu':'Choose a date and session first'));
+    $('#av').style.color = problem||over ? '#b42318' : chosen ? '#166534' : '#8a5a00';
+    $('#sb').disabled = !!problem || over || draft.agree==='no' || busy;
     needed();
   };
   f.addEventListener('input',sync); f.addEventListener('change',sync); sync();
+  f.elements.from.addEventListener('change',e=>{ if(e.target.value>=today()&&e.target.value<earliest()) warnSoon(e.target.value) });
   f.addEventListener('submit',async e=>{
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
     const left=needed();
@@ -558,7 +600,7 @@ function setView(m){
    <p class="mut">Satu iPad setiap baris: <b>Nombor siri, Model, Nama</b></p>
    <textarea name="devices" rows="10" placeholder="DMPXX0001, iPad 10th Gen, IPAD-01&#10;DMPXX0002, iPad 10th Gen, IPAD-02">${esc(deviceText(devices()))}</textarea></details>
    <div><label>Tarikh cuti / ditutup (YYYY-MM-DD, satu setiap baris). Boleh juga klik terus di Kalendar.</label><textarea name="closed" rows="8">${esc(s.closed.join('\n'))}</textarea></div></div>
-   <button class="pri">Simpan</button></form>${DEMO?'':`<div class="card mut">Site ID (salin ke config.js): <code style="word-break:break-all">${esc(store.siteId())}</code></div>`}`;
+   <button class="pri">Simpan</button></form>${DEMO?'':`<div class="card mut">ID folder (salin ke config.js): <code style="word-break:break-all">${esc(store.folderLine())}</code></div>`}`;
   const f0=$('#sf'), count=()=>{ const r=parseDevices(f0.devices.value);
     f0.total.readOnly=r.list.length>0; if(r.list.length) f0.total.value=r.list.length;
     $('#dc').textContent = `${r.list.length} iPad`+(r.dup.length?` · nombor siri berulang: ${r.dup.join(', ')}`:''); $('#dc').style.color=r.dup.length?'#b42318':'#166534';
@@ -586,7 +628,7 @@ function usersHtml(){
       <td><button data-a="uedit" data-e="${esc(e)}">✏️ Edit</button> ${owner?'':`<button class="red" data-a="udel" data-e="${esc(e)}">🗑 Padam</button>`}</td></tr>`}).join('');
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Pengguna & penerima email</b><button class="pri" data-a="uedit" data-e="">➕ Tambah pengguna</button></div>
     <div class="tbl"><table><tr><th>Email</th><th>Peranan</th><th>Terima email tempahan</th><th></th></tr>${rows}</table></div>
-    <p class="mut"><b>Admin</b>: semua fungsi. <b>Data Entry</b>: lulus, tolak, nota, serah dan terima iPad. <b>Pengguna biasa</b>: tempah sahaja (boleh dipilih terima email).${DEMO?'':'<br>Admin dan Data Entry juga perlu diberi kebenaran <b>Full Control</b> pada tiga senarai SharePoint (README).'}</p></div>`;
+    <p class="mut"><b>Admin</b>: semua fungsi. <b>Data Entry</b>: lulus, tolak, nota, serah dan terima iPad. <b>Pengguna biasa</b>: tempah sahaja (boleh dipilih terima email).${DEMO?'':'<br>Admin dan Data Entry juga perlu <b>Can edit</b> pada folder OneDrive <b>Control</b> dan <b>Bookings</b>.'}</p></div>`;
 }
 function userDialog(email){
   const owner=OWNERS.includes(email), p=people(S.settings).find(x=>x.email===email)||{role:'entry'};
@@ -682,7 +724,7 @@ document.addEventListener('click',async e=>{
     else if(a==='menu') $('#wrap').classList.toggle('open');
     else if(a==='install'){ if(installEvent){ const ev=installEvent; installEvent=null; ev.prompt(); await ev.userChoice; refreshInstall() } else installHelp() }
     else if(a==='login') store.login();
-    else if(a==='setup'){ el.disabled=true; try{ await store.setup(); toast('Senarai dibuat. Sekarang tetapkan kebenaran (README langkah 4).') } finally{ el.disabled=false } }
+    else if(a==='setup'){ el.disabled=true; try{ await store.setup(); toast('Folder dibuat. Salin ID folder dari Tetapan, kemudian kongsi folder (README).') } finally{ el.disabled=false } }
     else if(a==='demologin'){ const n=$('#dn').value.trim(), m=$('#de').value.trim().toLowerCase();
       if(!n||!m.endsWith('@'+CFG.emailDomain)) return toast('Isi nama dan email @'+CFG.emailDomain);
       store.login({uid:m,email:m,name:n,owner:$('#da').checked}) }
@@ -690,14 +732,15 @@ document.addEventListener('click',async e=>{
     else if(a==='view'){S.view=el.dataset.v; S.edit=false; render()}
     else if(a==='filter'){S.filter=el.dataset.v; render()}
     else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
-    else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
+    else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else if(el.dataset.d<earliest()) warnSoon(el.dataset.d);
+      else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
     else if(a==='edit'){S.edit=!S.edit; S.sel=null; render()}
     else if(a==='range'){ const x=$('#r1').value, y=$('#r2').value;
       if(!x||!y||y<x||x<today()||y>addDays(x,365)) return toast('Pilih julat tarikh yang betul');
       await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
-    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:'',jawatan:'',bahagian:'',from:S.sel,to:S.sel,session:S.session,qty:1,purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='print') printForm(b);
     else if(a==='csv') csv();

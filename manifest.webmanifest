@@ -1,0 +1,17 @@
+{
+  "name": "Ipad SYSHHB",
+  "short_name": "Ipad SYSHHB",
+  "description": "Peminjaman iPad, Yayasan Sultan Haji Hassanal Bolkiah",
+  "lang": "ms",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#146c2e",
+  "icons": [
+    { "src": "app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

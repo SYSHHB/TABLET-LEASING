@@ -167,6 +167,7 @@ main .card .row>b{min-width:0;overflow-wrap:anywhere}
 .pick label.gone{opacity:.45;cursor:not-allowed}
 .borang .need{background:#fff7a8!important;border-color:#d97706!important}
 .borang input.need,.borang textarea.need{border-bottom:2px solid #d97706!important}
+.borang select.need{border:2px solid #d97706!important}
 .borang #ag{border-radius:8px;padding:2px 8px}
 .borang #ag.need{border:2px solid #d97706}
 .borang canvas.need{border:2px dashed #d97706}
