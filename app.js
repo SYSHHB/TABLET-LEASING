@@ -1,0 +1,549 @@
+(function(){
+'use strict';
+const CFG = window.APP_CONFIG, DEMO = !CFG.clientId;
+const CREST = (window.ASSETS||{}).crest || 'crest.png', JAWI = (window.ASSETS||{}).jawi || 'jawi.png';
+
+/* ---------- language ---------- */
+const T = {
+ ms:{title:'Peminjaman iPad',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
+     from:'Tarikh penggunaan',to:'Tarikh pemulangan',start:'Masa mula',end:'Masa pulang',qty:'Berapa unit iPad',purpose:'Tujuan penggunaan',name:'NAMA',job:'JAWATAN',div:'BAHAGIAN',avail:'unit tersedia untuk masa ini',submit:'Hantar tempahan',sent:'Tempahan dihantar. Menunggu kelulusan Bahagian IT.',none:'Tiada rekod.',print:'Cetak borang',cancelB:'Batalkan',sign:'Tandatangan peminjam (lukis dalam kotak)',clear:'Padam tandatangan',
+     pending:'Menunggu',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan',collected:'Sedang dipinjam',returned:'Dipulangkan',late:'Lewat pulang'},
+ en:{title:'iPad Leasing',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
+     from:'Date of use',to:'Return date',start:'Start time',end:'Return time',qty:'How many iPads',purpose:'What is it for',name:'NAME',job:'POSITION',div:'DEPARTMENT',avail:'units available for this time',submit:'Submit booking',sent:'Booking sent. Waiting for IT approval.',none:'No records.',print:'Print form',cancelB:'Cancel booking',sign:'Borrower signature (draw in the box)',clear:'Clear signature',
+     pending:'Pending',approved:'Approved',rejected:'Rejected',cancelled:'Cancelled',collected:'On loan',returned:'Returned',late:'Overdue'}
+};
+let lang = 'ms'; try{lang = localStorage.getItem('ipad-lang') || 'ms'}catch(e){}
+const t = k => T[lang][k] || k;
+
+/* ---------- TATACARA (from TATACARA.docx) ---------- */
+const INTRO = 'Bagi memastikan pengurusan penggunaan dan peminjaman iPad dilaksanakan secara teratur, sistematik dan terkawal, Bahagian Teknologi Maklumat (IT) akan menyelaras urusan peminjaman tertakluk kepada tatacara berikut:';
+const RULES = [
+ ['Rekod Peminjaman','Bahagian IT akan menyediakan borang permohonan dan rekod peminjaman yang mengandungi maklumat peminjam, bahagian, tujuan penggunaan, tarikh peminjaman serta tarikh pemulangan bagi memastikan setiap pergerakan aset dapat dipantau dan direkodkan.'],
+ ['Tempahan Awal','Permohonan peminjaman hendaklah dikemukakan kepada Bahagian IT sekurang-kurangnya dua (2) hingga tiga (3) hari bekerja sebelum tarikh penggunaan, tertakluk kepada ketersediaan peranti.'],
+ ['Pemulangan Peranti','Peminjam hendaklah mengembalikan iPad kepada Bahagian IT dengan segera setelah selesai digunakan, dalam keadaan baik dan lengkap dengan aksesori yang dipinjam.'],
+ ['Keselamatan dan Kerahsiaan Maklumat','Peminjam bertanggungjawab memastikan keselamatan serta kerahsiaan maklumat yang digunakan, khususnya dokumen mesyuarat, temuduga dan maklumat peribadi. Sebelum pemulangan, peminjam hendaklah memastikan semua fail atau data sementara dipadamkan dan akaun pengguna telah dilog keluar bagi mengelakkan akses tanpa kebenaran atau kebocoran maklumat.'],
+ ['Keutamaan Penggunaan','Keutamaan peminjaman hendaklah diberikan kepada keperluan rasmi Sekolah Yayasan Sultan Haji Hassanal Bolkiah, diikuti permohonan daripada bahagian-bahagian lain berdasarkan jadual tempahan dan ketersediaan peranti.'],
+ ['Tanggungjawab Peminjam','Peminjam bertanggungjawab menjaga keselamatan dan keadaan fizikal iPad sepanjang tempoh peminjaman. Sebarang kerosakan, kehilangan atau masalah teknikal hendaklah dilaporkan dengan segera kepada Bahagian IT untuk tindakan selanjutnya.'],
+ ['Pemantauan dan Penyelenggaraan','Bahagian IT akan melaksanakan pemeriksaan berkala, penyelenggaraan asas serta pemantauan rekod penggunaan bagi memastikan semua iPad sentiasa berada dalam keadaan baik, selamat dan sedia untuk digunakan.']
+];
+const rulesHtml = () => `<p>${INTRO}</p><ol>${RULES.map(r=>`<li><b>${r[0]}</b><br>${r[1]}</li>`).join('')}</ol>`;
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => new Date(s+'T00:00:00');
+const dmy = s => s ? s.split('-').reverse().join('/') : '';
+const mins = s => +s.slice(0,2)*60 + +s.slice(3,5);
+const hm = m => `${pad(m/60|0)}:${pad(m%60)}`;
+const addDays = (s,n) => {const d=parse(s); d.setDate(d.getDate()+n); return ymd(d)};
+const today = () => ymd(new Date());
+const newId = () => 'IPD-' + today().replace(/-/g,'').slice(2) + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+const toast = m => {const e=$('#toast'); e.textContent=m; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',3800)};
+const sigOk = s => typeof s==='string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
+
+/* ---------- iPad list (serial, model, name) ---------- */
+function parseDevices(text){
+  const list=[], dup=[], seen=new Set();
+  String(text).replace(/^\uFEFF/,'').split(/\r?\n/).forEach(line=>{
+    if(!line.trim()) return;
+    const sep = line.includes('\t') ? '\t' : (!line.includes(',') && line.includes(';')) ? ';' : ',';
+    const c=[]; let cur='', q=false;
+    for(let i=0;i<line.length;i++){ const ch=line[i];
+      if(q){ if(ch==='"'){ if(line[i+1]==='"'){cur+='"'; i++} else q=false } else cur+=ch }
+      else if(ch==='"' && !cur.trim()){ q=true; cur='' }
+      else if(ch===sep){ c.push(cur); cur='' } else cur+=ch }
+    c.push(cur);
+    const [sn='',model='',name='']=c.map(x=>x.trim());
+    if(!sn || /^(serial( (number|no\.?))?|no\.? siri|nombor siri)$/i.test(sn)) return;   // header row
+    const k=sn.toUpperCase(); if(seen.has(k)) return dup.push(sn); seen.add(k);
+    list.push({sn:k,model,name});
+  });
+  return {list,dup};
+}
+const devices = () => S.settings.devices || [];
+const deviceText = l => l.map(d=>[d.sn,d.model,d.name].map(v=>/[",\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join(', ')).join('\n');
+
+/* ---------- state ---------- */
+let S = {user:null, settings:{...CFG.defaults}, days:{}, bookings:[], view:'cal', month:today().slice(0,7), sel:null, filter:'active', edit:false};
+
+/* ---------- availability ---------- */
+const SESS = ['am','pm'];
+const sName = k => k==='am' ? (lang==='ms'?'Sesi Pagi':'Morning session') : (lang==='ms'?'Sesi Petang':'Afternoon session');
+const sTime = k => [S.settings[k+'Start'], S.settings[k+'End']];
+const sFree = (d,k) => freeIn(S.days,d,...sTime(k).map(mins));
+const chip = (k,f) => `<i class="chip ${level(f)}">${k==='am'?(lang==='ms'?'Pagi':'AM'):(lang==='ms'?'Petang':'PM')} <b>${f===0?(lang==='ms'?'PENUH':'FULL'):f}</b></i>`;
+const level = f => f===0?'full':f<=S.settings.total*0.3?'few':'ok';
+const when = b => `${dmy(b.from)}, ${b.session?sName(b.session)+' ':''}(${b.start}–${b.end})`;
+const NOWORK = [0,5]; // Sunday, Friday: never bookable
+const noWork = d => NOWORK.includes(parse(d).getDay());
+const isClosed = d => noWork(d) || S.settings.closed.includes(d) || (!(S.settings.opened||[]).includes(d) && S.settings.offDays.includes(parse(d).getDay()));
+function earliest(){ // first bookable date = today + N working days
+  let d=today(), n=S.settings.leadDays;
+  while(n>0){ d=addDays(d,1); if(!isClosed(d)) n--; }
+  while(isClosed(d)) d=addDays(d,1);
+  return d;
+}
+function segments(from,to,start,end){
+  const out=[]; for(let d=from; d<=to; d=addDays(d,1)) out.push({d, s:d===from?mins(start):0, e:d===to?mins(end):1440});
+  return out;
+}
+function peak(items,s,e){ // most units in use at any moment inside [s,e)
+  const list=Object.values(items||{}).filter(i=>i.s<e && i.e>s);
+  const points=[s,...list.map(i=>i.s).filter(x=>x>s)];
+  return Math.max(0,...points.map(p=>list.reduce((n,i)=>n+(i.s<=p&&i.e>p?i.q:0),0)));
+}
+const freeIn = (days,d,s,e) => Math.max(0, S.settings.total - peak((days[d]||{}).items,s,e));
+const freeRange = (days,f,to,a,b) => Math.min(...segments(f,to,a,b).map(x=>freeIn(days,x.d,x.s,x.e)));
+
+/* ---------- storage: demo (this browser) ---------- */
+function DemoStore(){
+  let mem = {settings:{...CFG.defaults}, days:{}, bookings:{}, user:null}, cb, authCb;
+  try{ mem = JSON.parse(localStorage.getItem('ipad-demo')) || mem }catch(e){}
+  const save=()=>{ try{localStorage.setItem('ipad-demo',JSON.stringify(mem))}catch(e){} };
+  const emit=()=>{ if(!mem.user||!cb) return; cb({settings:mem.settings, days:mem.days,
+      bookings:Object.values(mem.bookings).filter(b=>mem.user.admin||b.uid===mem.user.uid)}) };
+  return {
+    init(a){authCb=a; a(mem.user)},
+    login(u){mem.user=u; save(); authCb(u)},
+    logout(){mem.user=null; save(); authCb(null)},
+    watch(f){cb=f; emit(); return ()=>{cb=null}},
+    async create(b){
+      if(freeRange(mem.days,b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
+      segments(b.from,b.to,b.start,b.end).forEach(x=>{ (mem.days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} });
+      mem.bookings[b.id]=b; save(); emit();
+    },
+    async update(id,patch,release){
+      const b=mem.bookings[id]; Object.assign(b,patch);
+      if(release) segments(b.from,b.to,b.start,b.end).forEach(x=>{ if(mem.days[x.d]) delete mem.days[x.d].items[id] });
+      save(); emit();
+    },
+    async saveSettings(s){mem.settings=s; save(); emit()}
+  };
+}
+
+/* ---------- storage: Microsoft Entra sign-in + SharePoint lists (Microsoft Graph) ----------
+   IPadBookings : one item per booking   (each user sees and edits only their own)
+   IPadSlots    : date/time/quantity     (everyone reads, each user edits only their own)
+   IPadControl  : settings and IT decisions (staff read only, site owners write)          */
+const LISTS = ['IPadBookings','IPadSlots','IPadControl'];
+function SharePointStore(){
+  const GRAPH='https://graph.microsoft.com/v1.0', SCOPES=['User.Read','Sites.ReadWrite.All'];
+  const redirectUri = location.origin + location.pathname.replace(/index\.html$/,'');
+  let pca, account, me, siteId, cb, timer, lastJson='', raw={bookings:[],slots:[],control:[]};
+  const load = src => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
+  async function token(scopes){
+    try{ return (await pca.acquireTokenSilent({scopes,account})).accessToken }
+    catch(e){ if(e instanceof msal.InteractionRequiredAuthError){ await pca.acquireTokenRedirect({scopes,account}) } throw e }
+  }
+  async function api(url,method='GET',body,scopes=SCOPES){
+    const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(scopes),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+    if(!r.ok){ const j=await r.json().catch(()=>({})); const err=new Error((j.error&&j.error.message)||('Ralat '+r.status)); err.status=r.status; throw err }
+    return r.status===204?null:r.json();
+  }
+  async function site(){
+    if(!siteId) siteId=CFG.site.id||(await api(`/sites/${CFG.site.host}:${CFG.site.path}`)).id;
+    return siteId;
+  }
+  const itemsUrl = async list => `/sites/${await site()}/lists/${list}/items`;
+  async function all(list){
+    let url=(await itemsUrl(list))+'?expand=fields&$top=999', out=[];
+    while(url){ const j=await api(url); out=out.concat(j.value); url=j['@odata.nextLink'] }
+    return out.map(i=>{ let data={}; try{data=JSON.parse(i.fields.Data||'{}')}catch(e){}
+      return {itemId:+i.id, title:i.fields.Title, data, by:((i.createdBy&&i.createdBy.user&&i.createdBy.user.email)||'').toLowerCase()} });
+  }
+  const add = async (list,title,data) => +(await api(await itemsUrl(list),'POST',{fields:{Title:title,Data:JSON.stringify(data)}})).id;
+  const set = async (list,itemId,data) => api(`${await itemsUrl(list)}/${itemId}/fields`,'PATCH',{Data:JSON.stringify(data)});
+  const del = async (list,itemId) => api(`${await itemsUrl(list)}/${itemId}`,'DELETE');
+
+  function view(){
+    const control=Object.fromEntries(raw.control.map(c=>[c.title,c.data]));
+    const days={};
+    raw.slots.forEach(x=>{ const d=x.data; (days[d.d] ||= {items:{}}).items[x.title]={s:d.s,e:d.e,q:d.q} });
+    // Status comes from IT's record, never from the user's own item (except cancelling)
+    const bookings=raw.bookings.map(x=>{
+      const d=control[x.title]||{}, own=x.by||x.data.email;
+      return {...x.data, id:x.title, itemId:x.itemId, email:own, uid:own, ...d,
+              status: x.data.status==='cancelled' ? 'cancelled' : (d.status||'pending')};
+    }).filter(b=>me.admin||b.email===me.email);
+    return {settings:{...(control.settings||{})}, days, bookings};
+  }
+  async function refresh(){
+    if(!cb) return;
+    try{
+      const [bookings,slots,control]=await Promise.all(LISTS.map(all));
+      raw={bookings,slots,control};
+      const d=view(), j=JSON.stringify(d);
+      if(j!==lastJson){ lastJson=j; cb(d) }
+    }catch(e){
+      if(e.status===404) cb({missing:true,settings:{},days:{},bookings:[]});
+      else toast(e.status===403?'Tiada akses ke data peminjaman. Hubungi Bahagian IT.':e.message);
+    }
+  }
+  async function decide(id,patch){
+    raw.control=await all('IPadControl');
+    const c=raw.control.find(x=>x.title===id);
+    if(c) await set('IPadControl',c.itemId,{...c.data,...patch}); else await add('IPadControl',id,patch);
+  }
+  async function release(id){
+    for(const x of (await all('IPadSlots')).filter(x=>x.title===id)) await del('IPadSlots',x.itemId);
+  }
+  const shrink = src => new Promise(ok=>{ const i=new Image(); i.onload=()=>{ const c=document.createElement('canvas'); c.width=420; c.height=130; c.getContext('2d').drawImage(i,0,0,420,130); ok(c.toDataURL('image/png')) }; i.onerror=()=>ok(''); i.src=src });
+
+  return {
+    async init(authCb){
+      await load('https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js');
+      pca=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:'https://login.microsoftonline.com/'+CFG.tenantId,redirectUri},cache:{cacheLocation:'localStorage'}});
+      await pca.initialize();
+      const r=await pca.handleRedirectPromise();
+      account=(r&&r.account)||pca.getAllAccounts()[0];
+      if(!account) return authCb(me=null);
+      const email=account.username.toLowerCase();
+      if(!email.endsWith('@'+CFG.emailDomain)){ toast('Guna akaun @'+CFG.emailDomain); return authCb(me=null) }
+      me={uid:email,email,name:account.name||email,admin:CFG.admins.map(a=>a.toLowerCase()).includes(email)};
+      authCb(me);
+    },
+    login(){ if(!pca) return toast('Sebentar, sedang dimuatkan'); pca.loginRedirect({scopes:SCOPES,prompt:'select_account'}).catch(e=>toast(e.message)) },
+    logout(){ pca.logoutRedirect({account,postLogoutRedirectUri:redirectUri}) },
+    watch(f){
+      cb=f; lastJson=''; refresh();
+      const vis=()=>{ if(!document.hidden) refresh() };
+      timer=setInterval(vis,30000); document.addEventListener('visibilitychange',vis);
+      return ()=>{ cb=null; clearInterval(timer); document.removeEventListener('visibilitychange',vis) };
+    },
+    async create(b){
+      const [s,e]=[mins(b.start),mins(b.end)];
+      const usedBefore=async mine=>{ // count slots saved before mine, so two people cannot take the last iPad
+        const list=(await all('IPadSlots')).filter(x=>x.data.d===b.from && x.itemId<mine);
+        return peak(Object.fromEntries(list.map(x=>[x.itemId,x.data])),s,e);
+      };
+      if(S.settings.total - await usedBefore(Infinity) < b.qty) throw new Error('FULL');
+      const slot=await add('IPadSlots',b.id,{d:b.from,s,e,q:b.qty});
+      try{
+        if(S.settings.total - await usedBefore(slot) < b.qty) throw new Error('FULL');
+        await add('IPadBookings',b.id,{...b,signature:await shrink(b.signature)});
+      }catch(err){ await del('IPadSlots',slot); throw err }
+      await refresh();
+    },
+    async update(id,patch,free){
+      if(me.admin) await decide(id,patch);
+      else { const x=(await all('IPadBookings')).find(x=>x.title===id); await set('IPadBookings',x.itemId,{...x.data,status:patch.status}) }
+      if(free) await release(id);
+      await refresh();
+    },
+    async saveSettings(s){ await decide('settings',s); await refresh() },
+    siteId(){ return siteId||'' },
+    async setup(){ // admin, once: create the three lists
+      const id=await site(), scopes=['Sites.Manage.All'];
+      const have=(await api(`/sites/${id}/lists`,'GET',undefined,scopes)).value.map(l=>l.displayName);
+      for(const name of LISTS.filter(n=>!have.includes(n)))
+        await api(`/sites/${id}/lists`,'POST',{displayName:name,list:{template:'genericList'},columns:[{name:'Data',text:{allowMultipleLines:true,textType:'plain'}}]},scopes);
+      await refresh();
+    }
+  };
+}
+const store = DEMO ? DemoStore() : SharePointStore();
+let unwatch;
+
+/* ---------- screens ---------- */
+function render(){
+  const app=$('#app');
+  if(!S.user) return loginScreen(app);
+  const item=x=>`<button data-a="view" data-v="${x[0]}" class="${S.view===x[0]||(x[0]==='cal'&&S.view==='form')?'on':''}"><span>${x[1]}</span>${x[2]}</button>`;
+  const main=[['cal','📅',t('cal')],['mine','🧾',t('mine')],['rules','📋',t('rules')]], adm=S.user.admin?[['admin','🛠',t('admin')],['set','⚙️',t('set')]]:[];
+  const here=[...main,...adm].find(x=>x[0]===S.view);
+  const links=(CFG.links||[]).filter(l=>/^https:\/\//.test(l[1])).map(l=>`<a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a>`).join('');
+  app.innerHTML=`<header><button class="burger" data-a="menu" aria-label="Menu">☰</button><img src="${CREST}" alt="">
+   <b>${t('title')}<small>Yayasan Sultan Haji Hassanal Bolkiah</small></b>
+   <span class="who">${esc(S.user.name)}${S.user.admin?' <em>Admin</em>':''}</span>
+   <button data-a="lang">${lang==='ms'?'EN':'BM'}</button><button data-a="logout">${t('out')}</button></header>
+  ${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
+  <div class="wrap" id="wrap"><div class="shade" data-a="menu"></div>
+   <nav><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
+    ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<p>${t('dept')}</p></nav>
+   <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>`;
+  (S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
+}
+function setupView(m){
+  m.innerHTML=S.user.admin
+    ? `<h2>Persediaan SharePoint</h2><div class="card"><p>Senarai SharePoint belum dibuat. Klik sekali untuk membuatnya, kemudian tetapkan kebenaran mengikut README.md (langkah 4).</p><button class="pri" data-a="setup">Buat senarai SharePoint</button></div>`
+    : `<div class="card">Sistem belum sedia. Sila hubungi Bahagian Teknologi Maklumat.</div>`;
+}
+function loginScreen(app){
+  app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
+  ${DEMO?`<div style="text-align:left"><label>Nama</label><input id="dn" placeholder="Nama penuh"><label style="margin-top:8px">Email</label><input id="de" placeholder="nama@${CFG.emailDomain}">
+     <p><label><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label></p></div><button class="pri" data-a="demologin" style="width:100%">Log masuk (DEMO)</button>`
+   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>`}
+  <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p></div>`;
+}
+function calView(m){
+  const [y,mo]=S.month.split('-').map(Number), first=new Date(y,mo-1,1), n=new Date(y,mo,0).getDate();
+  const min=earliest();
+  const loc=lang==='ms'?'ms-MY':'en-GB';
+  let cells=''; for(let i=0;i<7;i++) cells+=`<div class="h">${new Date(2023,0,1+i).toLocaleDateString(loc,{weekday:'short'})}</div>`;
+  cells+='<div></div>'.repeat(first.getDay());
+  for(let i=1;i<=n;i++){
+    const d=`${S.month}-${pad(i)}`, am=sFree(d,'am'), pm=sFree(d,'pm');
+    let cls,txt,dis=false;
+    if(S.edit){ const shut=isClosed(d); dis=d<today()||noWork(d); cls=dis?'off':shut?'full':'ok'; txt=noWork(d)?t('nowork'):dis?t('soon'):shut?t('closed'):(lang==='ms'?'Buka':'Open') }
+    else if(isClosed(d)){cls='off';txt=noWork(d)?t('nowork'):t('closed');dis=true}
+    else if(d<today()||(d<min&&!S.user.admin)){cls='off';txt=t('soon');dis=true}
+    else {cls=am+pm===0?'full':level(Math.min(am,pm)); txt=chip('am',am)+chip('pm',pm)}
+    cells+=`<button class="day ${cls} ${S.sel===d?'sel':''}" data-a="day" data-d="${d}" ${dis?'disabled':''}><b>${i}</b><span>${txt}</span></button>`;
+  }
+  m.innerHTML=`<h2 style="margin-bottom:4px">${lang==='ms'?'Pilih tarikh':'Pick a date'}</h2>
+  <p class="mut" style="margin-top:0">1. ${lang==='ms'?'Klik tarikh':'Click a date'} → 2. ${lang==='ms'?'Pilih sesi':'Choose session'} → 3. ${lang==='ms'?'Baca tatacara':'Read the rules'} → 4. ${lang==='ms'?'Isi borang':'Fill in the form'}<br>${t('total')}: <b>${S.settings.total}</b></p>
+  ${S.user.admin?editBar():''}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><button data-a="month" data-n="-1">‹</button>
+   <b>${first.toLocaleDateString(loc,{month:'long',year:'numeric'})}</b><button data-a="month" data-n="1">›</button></div><div class="cal">${cells}</div>
+   <p class="mut">🟩 ${lang==='ms'?'Banyak':'Plenty'} &nbsp; 🟨 ${lang==='ms'?'Hampir habis':'Few left'} &nbsp; 🟥 ${t('full')} &nbsp; ⬜ ${lang==='ms'?'Tidak dibuka':'Not open'}<br>${lang==='ms'?'Tempahan paling awal':'Earliest booking'}: <b>${dmy(min)}</b></p></div>`;
+}
+function editBar(){
+  if(!S.edit) return `<p style="margin-top:0"><button data-a="edit">✏️ Edit tarikh boleh tempah</button></p>`;
+  return `<div class="card"><b>Mod edit:</b> klik tarikh untuk BUKA atau TUTUP. Disimpan terus. Jumaat dan Ahad tidak boleh ditempah.
+    <div class="row" style="margin-top:10px;align-items:flex-end"><div><label>Dari</label><input type="date" id="r1" min="${today()}"></div><div><label>Hingga</label><input type="date" id="r2" min="${today()}"></div>
+    <button data-a="range" data-v="open">Buka julat</button><button data-a="range" data-v="shut" class="red">Tutup julat</button><button data-a="edit" class="pri">Selesai</button></div></div>`;
+}
+async function setDates(list,open){
+  const closed=new Set(S.settings.closed), opened=new Set(S.settings.opened||[]);
+  list.forEach(d=>{ closed.delete(d); opened.delete(d);
+    if(!open) closed.add(d); else if(S.settings.offDays.includes(parse(d).getDay())) opened.add(d); });
+  await store.saveSettings({...S.settings, closed:[...closed].sort(), opened:[...opened].sort()});
+  render();
+  const hit=open?0:S.bookings.filter(b=>['pending','approved'].includes(b.status)&&list.some(d=>d>=b.from&&d<=b.to)).length;
+  toast(hit?`Ditutup. Perhatian: ${hit} tempahan sedia ada pada tarikh ini masih aktif, semak di Admin.`:'Disimpan');
+}
+function dayPanel(){
+  return `<b>${dmy(S.sel)}</b><p class="mut">${lang==='ms'?'Pilih sesi untuk menempah.':'Choose a session to book.'}</p><div class="sess">${SESS.map(k=>{const f=sFree(S.sel,k);
+    return `<button class="day ${level(f)}" data-a="start" data-s="${k}" ${f===0?'disabled':''}><b>${sName(k)}</b><span>${sTime(k).join('–')}</span><span>${f===0?t('full'):f+'/'+S.settings.total+' '+t('free')}</span></button>`}).join('')}</div>`;
+}
+function rulesView(m){ m.innerHTML=`<h2>TATACARA PENGGUNAAN DAN PEMINJAMAN iPAD</h2><div class="card" style="line-height:1.5">${rulesHtml()}</div>` }
+
+/* TATACARA gate: OK only unlocks after reading to the end */
+function gate(){
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">TATACARA PENGGUNAAN DAN PEMINJAMAN iPAD</h3><div class="rules" id="rb">${rulesHtml()}</div>
+  <p class="mut" id="hint">${t('read')}</p><div class="row" style="justify-content:flex-end"><button data-a="closem">${t('cancel')}</button><button class="pri" id="okb" data-a="agree" disabled>${t('ok')}</button></div></div></div>`;
+  const b=$('#rb'), check=()=>{ if($('#okb') && b.scrollTop+b.clientHeight>=b.scrollHeight-8){$('#okb').disabled=false; $('#hint').textContent=''} };
+  b.addEventListener('scroll',check); setTimeout(check,50);
+}
+
+/* ---------- booking form in Borang style ---------- */
+const head = () => `<div class="bhead"><div style="font-size:17px;line-height:1.5">YAYASAN SULTAN<br>HAJI HASSANAL BOLKIAH</div><img class="crest" src="${CREST}" alt="">
+  <div><span class="bcode">BTM-02 V.2</span><br><img class="jawi" src="${JAWI}" alt=""></div></div>
+  <div class="bar" style="margin-top:12px">BAHAGIAN TEKNOLOGI MAKLUMAT</div><div class="bar grey">BORANG PENYERAHAN PERALATAN TEKNOLOGI MAKLUMAT</div>`;
+const agreement = `<ol><li>Akan menjaga peralatan dengan baik dan mengunakan untuk tujuan pejabat sahaja.</li><li>Akan bertangungjawab diatas sebarang kerosakan dan kehilangan disebabkan kecuaian diri sendiri.</li><li>Akan menyerahkan semula peralatan tersebut pada tarikh yang telah dipersetujui atau dikehendaki berbuat demikian pada bila-bila masa.</li></ol>`;
+let draft={}, signed=false, busy=false;
+function formView(m){
+  const d=draft;
+  m.innerHTML=`<form id="bf" class="borang">${head()}
+   <div class="fl"><span>${t('name')} :</span><input name="name" required maxlength="80" value="${esc(d.name)}"></div>
+   <div class="fl"><span>${t('job')} :</span><input name="jawatan" required maxlength="80" value="${esc(d.jawatan)}"></div>
+   <div class="fl"><span>${t('div')} :</span><input name="bahagian" required maxlength="80" list="bl" value="${esc(d.bahagian)}"><datalist id="bl"><option>Sekolah Yayasan SHHB - Primary<option>Sekolah Yayasan SHHB - Secondary<option>Taska<option>Bahagian Teknologi Maklumat</datalist></div>
+   <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp; ☐ KOMPUTER &nbsp; ☐ PRINTER</div></div>
+   <div class="fl"><span>LAIN-LAIN :</span><div>iPad</div></div>
+   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☐ PEMBELIAN &nbsp; ☒ SEWA</div></div>
+   <div class="bar grey" style="margin:14px 0 4px">MAKLUMAT PEMINJAMAN</div>
+   <div class="grid2"><div><label>${t('from')}</label><input type="date" name="from" required value="${d.from}" min="${S.user.admin?today():earliest()}"></div>
+    <div><label>${lang==='ms'?'Sesi':'Session'}</label><select name="session">${SESS.map(k=>`<option value="${k}" ${d.session===k?'selected':''}>${sName(k)} (${sTime(k).join('–')})</option>`).join('')}</select></div></div>
+   <div style="margin-top:12px"><label>${t('qty')}</label><input type="number" name="qty" min="1" required value="${d.qty}" style="max-width:120px"> <b id="av"></b></div>
+   <div style="margin-top:12px"><label>${t('purpose')}</label><textarea name="purpose" rows="2" required maxlength="300">${esc(d.purpose)}</textarea></div>
+   <p style="margin-bottom:4px">Dengan ini saya</p>
+   <label style="color:#000"><input type="radio" name="agree" value="yes" required> <b>Bersetuju dan berjanji bahawa</b></label>${agreement}
+   <label style="color:#000"><input type="radio" name="agree" value="no"> <b>Tidak bersetuju</b> <span class="mut">(tempahan tidak boleh dihantar)</span></label>
+   <p style="margin-bottom:4px">${t('sign')}</p><canvas class="sig" id="sig" width="840" height="260"></canvas><button type="button" data-a="clearsig">${t('clear')}</button>
+   <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" data-a="view" data-v="cal">${t('cancel')}</button><button class="pri" id="sb">${t('submit')}</button></div></form>`;
+  const f=$('#bf');
+  const sync=()=>{
+    const v=Object.fromEntries(new FormData(f)); Object.assign(draft,v);
+    draft.to=draft.from; [draft.start,draft.end]=sTime(draft.session);
+    const problem = !draft.from ? '—'
+      : draft.from<(S.user.admin?today():earliest()) ? (lang==='ms'?'Terlalu awal, pilih tarikh kemudian':'Too soon, pick a later date')
+      : isClosed(draft.from) ? t('closed') : '';
+    const free = problem?0:freeRange(S.days,draft.from,draft.to,draft.start,draft.end);
+    f.qty.max=free||1;
+    $('#av').textContent = problem || `${free} ${t('avail')}`;
+    $('#av').style.color = problem||+draft.qty>free ? '#b42318':'#166534';
+    $('#sb').disabled = !!problem || !(+draft.qty>=1) || +draft.qty>free || draft.agree==='no' || busy;
+  };
+  f.addEventListener('input',sync); f.addEventListener('change',sync); sync();
+  pen($('#sig'));
+  f.addEventListener('submit',async e=>{
+    e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
+    if(!signed) return toast(lang==='ms'?'Sila tandatangan dahulu':'Please sign first');
+    const b={id:newId(),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
+      qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
+    $('#sb').disabled=busy=true;
+    try{ await store.create(b); S.view='mine'; render(); toast(t('sent')) }
+    catch(err){ toast(err.message==='FULL'?(lang==='ms'?'Maaf, unit tidak mencukupi. Pilih masa lain.':'Sorry, not enough units. Pick another time.'):err.message); sync() }
+    finally{ busy=false; if($('#bf')) sync() }
+  });
+}
+function pen(c){
+  const x=c.getContext('2d'); let down=false; signed=false; x.lineWidth=3; x.lineCap='round';
+  const pos=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+  c.onpointerdown=e=>{down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e))};
+  c.onpointermove=e=>{if(down){x.lineTo(...pos(e)); x.stroke(); signed=true}};
+  c.onpointerup=c.onpointercancel=()=>down=false;
+}
+
+/* ---------- lists ---------- */
+const isLate = b => b.status==='collected' && `${b.to} ${b.end}` < `${today()} ${hm(new Date().getHours()*60+new Date().getMinutes())}`;
+const badge = b => `<span class="badge s-${isLate(b)?'late':b.status}">${t(isLate(b)?'late':b.status)}</span>`;
+function cardOf(b,admin){
+  const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
+  let actions=btn('print',t('print'));
+  if(admin){
+    if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
+    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+btn('reject','Batal','red');
+    if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri');
+  } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
+  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
+   <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
+   ${b.serials&&b.serials.length?`<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+}
+const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
+function mineView(m){
+  const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid));
+  m.innerHTML=`<h2>${t('mine')}</h2>${l.map(b=>cardOf(b,false)).join('')||`<div class="card mut">${t('none')}</div>`}`;
+}
+function adminView(m){
+  if(!S.user.admin) return;
+  const F={active:['pending','approved','collected'],pending:['pending'],collected:['collected'],all:null}[S.filter];
+  const l=sorted(S.bookings.filter(b=>!F||F.includes(b.status)));
+  m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua']].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button></div>
+   ${l.map(b=>cardOf(b,true)).join('')||`<div class="card mut">${t('none')}</div>`}`;
+}
+function setView(m){
+  if(!S.user.admin) return;
+  const s=S.settings, names=['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'];
+  m.innerHTML=`<h2>${t('set')}</h2><form id="sf" class="card"><div class="grid2">
+   <div><label>Jumlah iPad</label><input type="number" name="total" min="0" required value="${+s.total}" ${devices().length?'readonly':''}></div>
+   <div><label>Hari bekerja minimum sebelum penggunaan</label><input type="number" name="leadDays" min="0" max="14" required value="${+s.leadDays}"></div>
+   ${[['amStart','Sesi Pagi: mula'],['amEnd','Sesi Pagi: tamat'],['pmStart','Sesi Petang: mula'],['pmEnd','Sesi Petang: tamat']].map(x=>`<div><label>${x[1]}</label><input type="time" name="${x[0]}" required value="${esc(s[x[0]])}"></div>`).join('')}</div>
+   <p><label>Hari tidak beroperasi</label>${names.map((n,i)=>`<span style="margin-right:12px"><input type="checkbox" name="off" value="${i}" ${NOWORK.includes(i)?'checked disabled':s.offDays.includes(i)?'checked':''}> ${n}</span>`).join('')}</p>
+   <p><label>Senarai iPad: tambah banyak sekali gus. Satu iPad setiap baris: <b>Nombor siri, Model, Nama</b> (boleh salin terus dari Excel)</label>
+   <textarea name="devices" rows="10" placeholder="DMPXX0001, iPad 10th Gen, IPAD-01&#10;DMPXX0002, iPad 10th Gen, IPAD-02">${esc(deviceText(devices()))}</textarea></p>
+   <div class="row" style="margin-bottom:12px"><label style="margin:0">Muat naik CSV <input type="file" id="csvf" accept=".csv,.txt" style="width:auto"></label><button type="button" data-a="template">⬇ Contoh CSV</button><b id="dc"></b></div>
+   <div><label>Tarikh cuti / ditutup (YYYY-MM-DD, satu setiap baris). Boleh juga klik terus di Kalendar.</label><textarea name="closed" rows="8">${esc(s.closed.join('\n'))}</textarea></div></div>
+   <button class="pri">Simpan</button></form>${DEMO?'':`<div class="card mut">Site ID (salin ke config.js): <code style="word-break:break-all">${esc(store.siteId())}</code></div>`}`;
+  const f0=$('#sf'), count=()=>{ const r=parseDevices(f0.devices.value);
+    f0.total.readOnly=r.list.length>0; if(r.list.length) f0.total.value=r.list.length;
+    $('#dc').textContent = `${r.list.length} iPad`+(r.dup.length?` · nombor siri berulang: ${r.dup.join(', ')}`:''); $('#dc').style.color=r.dup.length?'#b42318':'#166534' };
+  f0.devices.addEventListener('input',count); count();
+  $('#csvf').onchange=async e=>{ const file=e.target.files[0]; if(!file) return;
+    const txt=(await file.text()).replace(/^\uFEFF/,''); f0.devices.value=[f0.devices.value.trim(),txt.trim()].filter(Boolean).join('\n'); e.target.value=''; count() };
+  f0.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target), lines=k=>f.get(k).split('\n').map(x=>x.trim()).filter(Boolean);
+    const n={...S.settings,total:+f.get('total'),leadDays:+f.get('leadDays'),amStart:f.get('amStart'),amEnd:f.get('amEnd'),pmStart:f.get('pmStart'),pmEnd:f.get('pmEnd'),offDays:[...new Set([...NOWORK,...f.getAll('off').map(Number)])],devices:parseDevices(f.get('devices')).list,closed:lines('closed')};
+    const dup=parseDevices(f.get('devices')).dup; if(dup.length) return toast('Nombor siri berulang: '+dup.join(', '));
+    if(n.devices.length) n.total=n.devices.length;
+    if(n.amEnd<=n.amStart||n.pmEnd<=n.pmStart||n.pmStart<n.amEnd||n.offDays.length>6) return toast('Semak masa dan hari operasi');
+    try{await store.saveSettings(n); toast('Disimpan')}catch(err){toast(err.message)} };
+}
+
+/* ---------- admin dialogs ---------- */
+function dialog(title,body,onOk){
+  $('#modal').innerHTML=`<div class="bg"><form class="box" id="df"><h3 style="margin-top:0">${title}</h3>${body}<div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" data-a="closem">${t('cancel')}</button><button class="pri">OK</button></div></form></div>`;
+  $('#df').onsubmit=async e=>{e.preventDefault(); try{ if(await onOk(new FormData(e.target))!==false) $('#modal').innerHTML='' }catch(err){toast(err.message)}};
+}
+function collect(b){
+  const out=new Set(S.bookings.filter(x=>x.status==='collected').flatMap(x=>x.serials||[]));
+  const free=devices().filter(d=>!out.has(d.sn));
+  const body = free.length>=b.qty
+    ? `<p>Pilih ${+b.qty} iPad:</p>${free.map(d=>`<label style="color:#000"><input type="checkbox" name="sn" value="${esc(d.sn)}"> ${esc([d.name,d.model,d.sn].filter(Boolean).join(' · '))}</label>`).join('')}`
+    : `<p>Taip ${+b.qty} nombor siri (satu setiap baris):</p><textarea name="snt" rows="6" required></textarea>`;
+  dialog('Serah iPad · '+esc(b.id),body,async f=>{
+    const sn=f.has('snt')?f.get('snt').split('\n').map(x=>x.trim()).filter(Boolean):f.getAll('sn');
+    if(sn.length!==b.qty){toast(`Perlu ${b.qty} nombor siri`); return false}
+    const up=sn.map(x=>x.toUpperCase());
+    if(new Set(up).size!==up.length){toast('Nombor siri berulang'); return false}
+    const info=up.map(x=>devices().find(d=>d.sn===x)||{});
+    await store.update(b.id,{status:'collected',serials:up,models:info.map(d=>d.model||''),names:info.map(d=>d.name||''),collectedOn:today()});
+  });
+}
+function giveBack(b){
+  dialog('Pengesahan pulangan · '+esc(b.id),`
+   ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
+   <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
+   <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
+   <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>`,
+   f=>store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:today(),nota:f.get('nota')}},true));
+}
+
+/* ---------- print: BTM-02 ---------- */
+function printForm(b){
+  const r=b.ret||{}, rows=[...Array(+b.qty)].map((_,i)=>`<tr><td>${i+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td>${esc((b.serials||[])[i])}</td></tr>`).join('');
+  $('#print').innerHTML=`<div class="borang">${head()}
+  <div class="fl"><span>NAMA :</span><div>${esc(b.name)}</div></div><div class="fl"><span>JAWATAN :</span><div>${esc(b.jawatan)}</div></div>
+  <div class="fl"><span>BAHAGIAN :</span><div>${esc(b.bahagian)}</div></div>
+  <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp;&nbsp; ☐ KOMPUTER &nbsp;&nbsp; ☐ PRINTER</div></div>
+  <div class="fl"><span>LAIN-LAIN :</span><div>iPad (${+b.qty} unit)</div></div>
+  <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☐ PEMBELIAN &nbsp;&nbsp; ☒ SEWA</div></div>
+  <div class="fl"><span>TUJUAN :</span><div>${esc(b.purpose)}</div></div>
+  <div class="fl"><span>TEMPOH PINJAMAN :</span><div>${dmy(b.from)}, ${b.session==='am'?'Sesi Pagi':'Sesi Petang'} (${esc(b.start)}–${esc(b.end)}) &nbsp; (${esc(b.id)})</div></div>
+  <div class="bar grey" style="margin-top:10px">PERALATAN</div><table><tr><th style="width:36px">BIL</th><th>PERALATAN</th><th style="width:42%">NOMBOR SIRI</th></tr>${rows}</table>
+  <p style="margin:8px 0 2px">Dengan ini saya</p><div>☒ <b>Bersetuju dan berjanji bahawa</b></div>${agreement}
+  <div>☐ <b>Tidak bersetuju</b></div><div class="fl"><span>Ulasan tidak Bersetuju :</span><div></div></div>
+  <div style="break-inside:avoid"><table style="margin-top:12px"><tr><th colspan="2">TANDATANGAN PEMINJAM/PENERIMA</th><th colspan="2">TANDATANGAN KETUA BAHAGIAN</th></tr>
+   <tr><td colspan="2" style="height:54px;text-align:center">${sigOk(b.signature)?`<img class="sigimg" src="${b.signature}" alt="">`:''}</td><td colspan="2"></td></tr>
+   <tr><td style="width:70px">TARIKH :</td><td>${dmy(b.created)}</td><td style="width:70px">TARIKH :</td><td></td></tr></table>
+  <div class="bar grey" style="margin-top:12px">PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN</div>
+  <table><tr><td style="width:50%;text-align:center">BAHAGIAN TEKNOLOGI MAKLUMAT</td><td style="text-align:center">PENGAKUAN PEMINJAM/PENERIMA</td></tr></table>
+  <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',r.it,r.by],['TARIKH',dmy(r.date),dmy(r.date)],['TANDATANGAN','','']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[1])}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[2])}</div></div>`).join('')}</div>
+  <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div></div>`;
+  Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
+}
+function csv(){
+  const h=['id','status','name','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
+  const cell=v=>{v=String(Array.isArray(v)?v.join(' '):v??''); if(/^[=+\-@\t\r]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'};
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+[h.join(','),...S.bookings.map(b=>h.map(k=>cell(b[k])).join(','))].join('\r\n')],{type:'text/csv'}));
+  a.download='rekod-peminjaman-ipad.csv'; a.click();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const el=e.target.closest('[data-a]'); if(!el) return;
+  const a=el.dataset.a, b=S.bookings.find(x=>x.id===el.dataset.id);
+  try{
+    if(a==='lang'){lang=lang==='ms'?'en':'ms'; try{localStorage.setItem('ipad-lang',lang)}catch(_){} render()}
+    else if(a==='menu') $('#wrap').classList.toggle('open');
+    else if(a==='login') store.login();
+    else if(a==='setup'){ el.disabled=true; try{ await store.setup(); toast('Senarai dibuat. Sekarang tetapkan kebenaran (README langkah 4).') } finally{ el.disabled=false } }
+    else if(a==='demologin'){ const n=$('#dn').value.trim(), m=$('#de').value.trim().toLowerCase();
+      if(!n||!m.endsWith('@'+CFG.emailDomain)) return toast('Isi nama dan email @'+CFG.emailDomain);
+      store.login({uid:m,email:m,name:n,admin:$('#da').checked}) }
+    else if(a==='logout') store.logout();
+    else if(a==='view'){S.view=el.dataset.v; S.edit=false; render()}
+    else if(a==='filter'){S.filter=el.dataset.v; render()}
+    else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
+    else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
+    else if(a==='edit'){S.edit=!S.edit; S.sel=null; render()}
+    else if(a==='range'){ const x=$('#r1').value, y=$('#r2').value;
+      if(!x||!y||y<x||x<today()||y>addDays(x,365)) return toast('Pilih julat tarikh yang betul');
+      await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
+    else if(a==='start'){ S.session=el.dataset.s; gate() }
+    else if(a==='closem') $('#modal').innerHTML='';
+    else if(a==='agree'){ $('#modal').innerHTML=''; const last=S.bookings.filter(x=>x.uid===S.user.uid).sort((a,b)=>b.created.localeCompare(a.created))[0]||{}; draft={name:last.name||S.user.name,jawatan:last.jawatan||'',bahagian:last.bahagian||'',from:S.sel,to:S.sel,session:S.session,qty:1,purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false}
+    else if(a==='print') printForm(b);
+    else if(a==='csv') csv();
+    else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }
+    else if(a==='cancel') dialog(t('cancelB'),`<p>${esc(b.id)}?</p>`,()=>store.update(b.id,{status:'cancelled'},true));
+    else if(a==='approve') await store.update(b.id,{status:'approved',approvedBy:S.user.email});
+    else if(a==='reject') dialog('Tolak / batal tempahan','<label>Sebab</label><input name="r" required>',f=>store.update(b.id,{status:'rejected',reason:f.get('r')},true));
+    else if(a==='collect') collect(b);
+    else if(a==='return') giveBack(b);
+  }catch(err){toast(err.message)}
+});
+
+store.init(u=>{
+  if(unwatch){unwatch(); unwatch=null}
+  S.user=u; S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
+  render();
+  if(u) unwatch=store.watch(d=>{
+    S.missing=!!d.missing; S.settings={...CFG.defaults,...d.settings}; S.days=d.days; S.bookings=d.bookings;
+    if(S.view!=='form' && !(S.view==='set' && $('#sf'))) render();   // never wipe a half-filled form
+    else if(S.view==='form') $('#bf') && $('#bf').dispatchEvent(new Event('input'));
+  });
+});
+if(S.user===null) render();
+})();
