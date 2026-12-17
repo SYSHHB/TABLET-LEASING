@@ -87,10 +87,23 @@ function applyRole(){
 const notifyOn = (st,email) => { const x=people(st).find(p=>p.email===email); return x ? !!x.notify : email===OWNERS[0] };
 const recipients = st => [...new Set([...OWNERS,...people(st).map(p=>p.email)])].filter(e=>notifyOn(st,e));
 const appUrl = () => location.origin+location.pathname;
-async function sendMail(to,subject,b,extra){
+// wording of the approval email to the borrower
+const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
+<p>${esc(name)},</p>
+<p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>.</p>
+<p>Untuk tindakan selanjutnya, sila:</p>
+<ol><li>Buka sistem <b>Ipad SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
+<li>Klik <b>Cetak borang</b> dan cetak Borang Penyerahan (BTM-02).</li>
+<li>Dapatkan <b>tandatangan Ketua Bahagian</b> pada borang tersebut.</li>
+<li>Serahkan borang yang telah ditandatangani kepada <b>Bahagian Teknologi Maklumat (IT)</b>.</li></ol>
+<p>Butiran tempahan adalah seperti di bawah. Sekian, terima kasih.</p>
+<p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
+<hr>
+<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. Please open the <b>Ipad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, get your <b>Head of Department's signature</b> on the printed form, and submit it to the <b>IT Department</b> for further action. Thank you.</i></p>`;
+async function sendMail(to,subject,b,extra,intro){
   if(!to.length) return true;
   const rows=[['ID',b.id],['Nama',b.name],['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
-  const html=`<h3>${esc(subject)}</h3><table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka Ipad SYSHHB</a></p>`;
+  const html=`<h3>${esc(subject)}</h3>${intro||''}<table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka Ipad SYSHHB</a></p>`;
   try{ return await store.mail(to,subject,html) }catch(e){ console.warn('mail',e); return false }
 }
 
@@ -512,7 +525,7 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${!admin&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
@@ -594,7 +607,7 @@ const mailBox = `<label style="color:#000;margin-top:10px"><input type="checkbox
 async function decideAndTell(b,patch,release,subject,f){
   await store.update(b.id,patch,release);
   if(!f.has('mail')) return toast('Disimpan');
-  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[])]);
+  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[])], patch.status==='approved'?approvedText(b.name):'');
   toast(sent==='demo'?'Disimpan (DEMO: email tidak dihantar)':sent?'Disimpan dan email dihantar':'Disimpan, tetapi email gagal dihantar');
 }
 
@@ -690,7 +703,7 @@ document.addEventListener('click',async e=>{
     else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }
     else if(a==='cancel') dialog(t('cancelB'),`<p>${esc(b.id)}?</p>`,()=>store.update(b.id,{status:'cancelled'},true));
     else if(a==='approve') dialog('Luluskan · '+esc(b.id),`<label>Nota kepada peminjam (tidak wajib)</label><textarea name="n" rows="3" maxlength="500"></textarea>${mailBox}`,
-      f=>decideAndTell(b,{status:'approved',approvedBy:S.user.email,note:f.get('n').trim()},false,'Tempahan iPad diluluskan',f));
+      f=>decideAndTell(b,{status:'approved',approvedBy:S.user.email,note:f.get('n').trim()},false,'Tempahan iPad diluluskan: '+b.id,f));
     else if(a==='reject') dialog('Tolak / batal tempahan',`<label>Sebab</label><input name="r" required maxlength="200"><label style="margin-top:8px">Nota tambahan (tidak wajib)</label><textarea name="n" rows="3" maxlength="500">${esc(b.note)}</textarea>${mailBox}`,
       f=>decideAndTell(b,{status:'rejected',reason:f.get('r').trim(),note:f.get('n').trim()},true,'Tempahan iPad ditolak',f));
     else if(a==='note') dialog('Nota kepada peminjam · '+esc(b.id),`<textarea name="n" rows="4" maxlength="500">${esc(b.note)}</textarea>${mailBox}`,
