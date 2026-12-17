@@ -10,7 +10,7 @@ window.APP_CONFIG = {
   admins: ["it.helpdesk@syayasan.edu.bn", "zulfa.zaini@syayasan.edu.bn"],
   // Other systems shown in the sidebar (edit or add your own)
   links: [
-    ["IT Helpdesk",  "https://ithelpdesk.syayasan.edu.bn"],
+    ["IT Helpdesk",  "https://helpdesk.syayasan.edu.bn/"],
     ["School Map",   "https://map.syayasan.edu.bn"]
   ],
   emailDomain: "syayasan.edu.bn", // only this domain may sign in
