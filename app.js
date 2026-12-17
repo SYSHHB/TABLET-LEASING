@@ -201,7 +201,8 @@ function SharePointStore(){
   }
   async function api(url,method='GET',body,scopes=SCOPES){
     const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(scopes),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-    if(!r.ok){ const j=await r.json().catch(()=>({})); const err=new Error((j.error&&j.error.message)||('Ralat '+r.status)); err.status=r.status; throw err }
+    if(!r.ok){ const j=await r.json().catch(()=>({})); const list=(url.match(/\/lists\/(IPad\w+)/)||[])[1];
+      const err=new Error(r.status===403&&list ? `Akses ditolak pada senarai ${list} untuk ${me.email} (${method==='GET'?'baca':'simpan'}). Minta IT semak kebenaran senarai.` : (j.error&&j.error.message)||('Ralat '+r.status)); err.status=r.status; throw err }
     return r.status===204?null:r.json();
   }
   async function site(){
