@@ -7,10 +7,10 @@ const CREST = (window.ASSETS||{}).crest || 'crest.png', JAWI = (window.ASSETS||{
 
 /* ---------- language ---------- */
 const T = {
- ms:{title:'Peminjaman iPad',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
+ ms:{title:'Ipad SYSHHB',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
      from:'Tarikh penggunaan',to:'Tarikh pemulangan',start:'Masa mula',end:'Masa pulang',qty:'Berapa unit iPad',purpose:'Tujuan penggunaan',name:'NAMA',job:'JAWATAN',div:'BAHAGIAN',avail:'unit tersedia untuk masa ini',submit:'Hantar tempahan',sent:'Tempahan dihantar. Menunggu kelulusan Bahagian IT.',none:'Tiada rekod.',print:'Cetak borang',cancelB:'Batalkan',sign:'Tandatangan peminjam (lukis dalam kotak)',clear:'Padam tandatangan',
      pending:'Menunggu',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan',collected:'Sedang dipinjam',returned:'Dipulangkan',late:'Lewat pulang'},
- en:{title:'iPad Leasing',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
+ en:{title:'Ipad SYSHHB',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
      from:'Date of use',to:'Return date',start:'Start time',end:'Return time',qty:'How many iPads',purpose:'What is it for',name:'NAME',job:'POSITION',div:'DEPARTMENT',avail:'units available for this time',submit:'Submit booking',sent:'Booking sent. Waiting for IT approval.',none:'No records.',print:'Print form',cancelB:'Cancel booking',sign:'Borrower signature (draw in the box)',clear:'Clear signature',
      pending:'Pending',approved:'Approved',rejected:'Rejected',cancelled:'Cancelled',collected:'On loan',returned:'Returned',late:'Overdue'}
 };
@@ -75,7 +75,7 @@ const SESS = ['am','pm'];
 const sName = k => k==='am' ? (lang==='ms'?'Sesi Pagi':'Morning session') : (lang==='ms'?'Sesi Petang':'Afternoon session');
 const sTime = k => [S.settings[k+'Start'], S.settings[k+'End']];
 const sFree = (d,k) => freeIn(S.days,d,...sTime(k).map(mins));
-const chip = (k,f) => `<i class="chip ${level(f)}">${k==='am'?(lang==='ms'?'Pagi':'AM'):(lang==='ms'?'Petang':'PM')} <b>${f===0?(lang==='ms'?'PENUH':'FULL'):f}</b></i>`;
+const chip = (k,f) => `<i class="chip ${level(f)}">${k==='am'?(lang==='ms'?'Pagi':'AM'):(lang==='ms'?'<span class="lg">Petang</span><span class="sm">Ptg</span>':'PM')} <b>${f===0?(lang==='ms'?'PENUH':'FULL'):f}</b></i>`;
 const level = f => f===0?'full':f<=S.settings.total*0.3?'few':'ok';
 const when = b => `${dmy(b.from)}, ${b.session?sName(b.session)+' ':''}(${b.start}–${b.end})`;
 const NOWORK = [0,5]; // Sunday, Friday: never bookable
@@ -262,6 +262,26 @@ function SharePointStore(){
 const store = DEMO ? DemoStore() : SharePointStore();
 let unwatch;
 
+/* ---------- install as an app ---------- */
+let installEvent = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+const isPhone = () => isIOS || /android/i.test(navigator.userAgent);
+const installBtn = cls => !standalone() && (installEvent || isPhone()) ? `<button type="button" class="install ${cls||''}" data-a="install">📲 ${lang==='ms'?'Pasang app':'Install app'}</button>` : '';
+function installHelp(){
+  const ms=lang==='ms';
+  const steps = isIOS
+    ? (ms?['Buka laman ini dalam <b>Safari</b>.','Tekan butang <b>Share</b> (kotak dengan anak panah ke atas).','Pilih <b>Add to Home Screen</b>, kemudian <b>Add</b>.']
+         :['Open this page in <b>Safari</b>.','Tap the <b>Share</b> button (box with an up arrow).','Choose <b>Add to Home Screen</b>, then <b>Add</b>.'])
+    : (ms?['Buka laman ini dalam <b>Chrome</b>.','Tekan menu <b>⋮</b>.','Pilih <b>Install app</b> atau <b>Add to Home screen</b>.']
+         :['Open this page in <b>Chrome</b>.','Tap the <b>⋮</b> menu.','Choose <b>Install app</b> or <b>Add to Home screen</b>.']);
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">${ms?'Pasang Ipad SYSHHB':'Install Ipad SYSHHB'}</h3><ol class="steps">${steps.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row" style="justify-content:flex-end"><button data-a="closem">${t('close')}</button></div></div></div>`;
+}
+const refreshInstall = () => { if(!$('#bf') && !$('#sf')) render() };   // never wipe a half-filled form
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvent=e; refreshInstall() });
+window.addEventListener('appinstalled',()=>{ installEvent=null; refreshInstall() });
+if('serviceWorker' in navigator && location.protocol!=='file:' && window.parent===window) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 /* ---------- screens ---------- */
 function render(){
   const app=$('#app');
@@ -273,12 +293,13 @@ function render(){
   app.innerHTML=`<header><button class="burger" data-a="menu" aria-label="Menu">☰</button><img src="${CREST}" alt="">
    <b>${t('title')}<small>Yayasan Sultan Haji Hassanal Bolkiah</small></b>
    <span class="who">${esc(S.user.name)}${S.user.admin?' <em>Admin</em>':''}</span>
-   <button data-a="lang">${lang==='ms'?'EN':'BM'}</button><button data-a="logout">${t('out')}</button></header>
+   ${installBtn('desk')}<button class="desk" data-a="lang">${lang==='ms'?'EN':'BM'}</button><button class="desk" data-a="logout">${t('out')}</button></header>
   ${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
   <div class="wrap" id="wrap"><div class="shade" data-a="menu"></div>
-   <nav><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
-    ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<p>${t('dept')}</p></nav>
-   <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>`;
+   <nav><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
+    ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<div class="mob">${installBtn()}<button data-a="lang">🌐 ${lang==='ms'?'English':'Bahasa Melayu'}</button><button data-a="logout">↩ ${t('out')}</button></div><p>${t('dept')}</p></nav>
+   <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
+  <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
   (S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
 }
 function setupView(m){
@@ -291,7 +312,7 @@ function loginScreen(app){
   ${DEMO?`<div style="text-align:left"><label>Nama</label><input id="dn" placeholder="Nama penuh"><label style="margin-top:8px">Email</label><input id="de" placeholder="nama@${CFG.emailDomain}">
      <p><label><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label></p></div><button class="pri" data-a="demologin" style="width:100%">Log masuk (DEMO)</button>`
    :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>`}
-  <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p></div>`;
+  <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div>`;
 }
 function calView(m){
   const [y,mo]=S.month.split('-').map(Number), first=new Date(y,mo-1,1), n=new Date(y,mo,0).getDate();
@@ -351,7 +372,8 @@ const agreement = `<ol><li>Akan menjaga peralatan dengan baik dan mengunakan unt
 let draft={}, signed=false, busy=false;
 function formView(m){
   const d=draft;
-  m.innerHTML=`<form id="bf" class="borang">${head()}
+  m.innerHTML=`<form id="bf" class="borang" novalidate>${head()}
+   <p class="needbar" id="nb"></p>
    <div class="fl"><span>${t('name')} :</span><input name="name" required maxlength="80" value="${esc(d.name)}"></div>
    <div class="fl"><span>${t('job')} :</span><input name="jawatan" required maxlength="80" value="${esc(d.jawatan)}"></div>
    <div class="fl"><span>${t('div')} :</span><input name="bahagian" required maxlength="80" list="bl" value="${esc(d.bahagian)}"><datalist id="bl"><option>Sekolah Yayasan SHHB - Primary<option>Sekolah Yayasan SHHB - Secondary<option>Taska<option>Bahagian Teknologi Maklumat</datalist></div>
@@ -364,11 +386,29 @@ function formView(m){
    <div style="margin-top:12px"><label>${t('qty')}</label><input type="number" name="qty" min="1" required value="${d.qty}" style="max-width:120px"> <b id="av"></b></div>
    <div style="margin-top:12px"><label>${t('purpose')}</label><textarea name="purpose" rows="2" required maxlength="300">${esc(d.purpose)}</textarea></div>
    <p style="margin-bottom:4px">Dengan ini saya</p>
-   <label style="color:#000"><input type="radio" name="agree" value="yes" required> <b>Bersetuju dan berjanji bahawa</b></label>${agreement}
-   <label style="color:#000"><input type="radio" name="agree" value="no"> <b>Tidak bersetuju</b> <span class="mut">(tempahan tidak boleh dihantar)</span></label>
+   <div id="ag"><label style="color:#000"><input type="radio" name="agree" value="yes" required> <b>Bersetuju dan berjanji bahawa</b></label>${agreement}
+   <label style="color:#000"><input type="radio" name="agree" value="no"> <b>Tidak bersetuju</b> <span class="mut">(tempahan tidak boleh dihantar)</span></label></div>
    <p style="margin-bottom:4px">${t('sign')}</p><canvas class="sig" id="sig" width="840" height="260"></canvas><button type="button" data-a="clearsig">${t('clear')}</button>
    <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" data-a="view" data-v="cal">${t('cancel')}</button><button class="pri" id="sb">${t('submit')}</button></div></form>`;
   const f=$('#bf');
+  pen($('#sig'));
+  const needed=()=>{ // yellow = still to be filled in
+    const ms=lang==='ms', el=n=>f.elements[n];
+    const list=[
+      [el('name'),ms?'Nama':'Name',!el('name').value.trim()],
+      [el('jawatan'),ms?'Jawatan':'Position',!el('jawatan').value.trim()],
+      [el('bahagian'),ms?'Bahagian':'Department',!el('bahagian').value.trim()],
+      [el('from'),t('from'),!el('from').value],
+      [el('qty'),t('qty'),!(+el('qty').value>=1)],
+      [el('purpose'),ms?'Tujuan penggunaan':'Purpose',!el('purpose').value.trim()],
+      [$('#ag'),ms?'Persetujuan':'Agreement',el('agree').value!=='yes'],
+      [$('#sig'),ms?'Tandatangan':'Signature',!signed]];
+    list.forEach(([e,,empty])=>e.classList.toggle('need',empty));
+    const left=list.filter(x=>x[2]);
+    $('#nb').textContent = left.length ? `✏️ ${ms?'Sila isi bahagian berwarna kuning':'Please fill in the yellow parts'} (${left.length}): ${left.map(x=>x[1]).join(', ')}` : `✅ ${ms?'Lengkap. Boleh hantar.':'Complete. Ready to submit.'}`;
+    $('#nb').classList.toggle('done',!left.length);
+    return left;
+  };
   const sync=()=>{
     const v=Object.fromEntries(new FormData(f)); Object.assign(draft,v);
     draft.to=draft.from; [draft.start,draft.end]=sTime(draft.session);
@@ -380,12 +420,13 @@ function formView(m){
     $('#av').textContent = problem || `${free} ${t('avail')}`;
     $('#av').style.color = problem||+draft.qty>free ? '#b42318':'#166534';
     $('#sb').disabled = !!problem || !(+draft.qty>=1) || +draft.qty>free || draft.agree==='no' || busy;
+    needed();
   };
   f.addEventListener('input',sync); f.addEventListener('change',sync); sync();
-  pen($('#sig'));
   f.addEventListener('submit',async e=>{
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
-    if(!signed) return toast(lang==='ms'?'Sila tandatangan dahulu':'Please sign first');
+    const left=needed();
+    if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
     const b={id:newId(),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
       qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
     $('#sb').disabled=busy=true;
@@ -399,7 +440,7 @@ function pen(c){
   const pos=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
   c.onpointerdown=e=>{down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e))};
   c.onpointermove=e=>{if(down){x.lineTo(...pos(e)); x.stroke(); signed=true}};
-  c.onpointerup=c.onpointercancel=()=>down=false;
+  c.onpointerup=c.onpointercancel=()=>{down=false; c.dispatchEvent(new Event('input',{bubbles:true}))};
 }
 
 /* ---------- lists ---------- */
@@ -437,14 +478,22 @@ function setView(m){
    <div><label>Hari bekerja minimum sebelum penggunaan</label><input type="number" name="leadDays" min="0" max="14" required value="${+s.leadDays}"></div>
    ${[['amStart','Sesi Pagi: mula'],['amEnd','Sesi Pagi: tamat'],['pmStart','Sesi Petang: mula'],['pmEnd','Sesi Petang: tamat']].map(x=>`<div><label>${x[1]}</label><input type="time" name="${x[0]}" required value="${esc(s[x[0]])}"></div>`).join('')}</div>
    <p><label>Hari tidak beroperasi</label>${names.map((n,i)=>`<span style="margin-right:12px"><input type="checkbox" name="off" value="${i}" ${NOWORK.includes(i)?'checked disabled':s.offDays.includes(i)?'checked':''}> ${n}</span>`).join('')}</p>
-   <p><label>Senarai iPad: tambah banyak sekali gus. Satu iPad setiap baris: <b>Nombor siri, Model, Nama</b> (boleh salin terus dari Excel)</label>
-   <textarea name="devices" rows="10" placeholder="DMPXX0001, iPad 10th Gen, IPAD-01&#10;DMPXX0002, iPad 10th Gen, IPAD-02">${esc(deviceText(devices()))}</textarea></p>
-   <div class="row" style="margin-bottom:12px"><label style="margin:0">Muat naik CSV <input type="file" id="csvf" accept=".csv,.txt" style="width:auto"></label><button type="button" data-a="template">⬇ Contoh CSV</button><b id="dc"></b></div>
+   <label>Senarai iPad</label>
+   <div class="row" style="margin-bottom:8px"><label style="margin:0">Muat naik CSV <input type="file" id="csvf" accept=".csv,.txt" style="width:auto"></label><button type="button" data-a="template">⬇ Contoh CSV</button><b id="dc"></b></div>
+   <div class="tbl" id="dt"></div>
+   <details id="dd" style="margin:8px 0 14px"><summary>✏️ Tambah atau edit (boleh salin terus dari Excel)</summary>
+   <p class="mut">Satu iPad setiap baris: <b>Nombor siri, Model, Nama</b></p>
+   <textarea name="devices" rows="10" placeholder="DMPXX0001, iPad 10th Gen, IPAD-01&#10;DMPXX0002, iPad 10th Gen, IPAD-02">${esc(deviceText(devices()))}</textarea></details>
    <div><label>Tarikh cuti / ditutup (YYYY-MM-DD, satu setiap baris). Boleh juga klik terus di Kalendar.</label><textarea name="closed" rows="8">${esc(s.closed.join('\n'))}</textarea></div></div>
    <button class="pri">Simpan</button></form>${DEMO?'':`<div class="card mut">Site ID (salin ke config.js): <code style="word-break:break-all">${esc(store.siteId())}</code></div>`}`;
   const f0=$('#sf'), count=()=>{ const r=parseDevices(f0.devices.value);
     f0.total.readOnly=r.list.length>0; if(r.list.length) f0.total.value=r.list.length;
-    $('#dc').textContent = `${r.list.length} iPad`+(r.dup.length?` · nombor siri berulang: ${r.dup.join(', ')}`:''); $('#dc').style.color=r.dup.length?'#b42318':'#166534' };
+    $('#dc').textContent = `${r.list.length} iPad`+(r.dup.length?` · nombor siri berulang: ${r.dup.join(', ')}`:''); $('#dc').style.color=r.dup.length?'#b42318':'#166534';
+    $('#dt').innerHTML = r.list.length
+      ? `<table><tr><th>Bil</th><th>Nombor siri</th><th>Model</th><th>Nama</th><th></th></tr>${r.list.map((d,i)=>`<tr><td>${i+1}</td><td>${esc(d.sn)}</td><td>${esc(d.model)}</td><td>${esc(d.name)}</td><td><button type="button" class="red" data-rm="${i}" aria-label="Buang ${esc(d.sn)}">✖</button></td></tr>`).join('')}</table>`
+      : '<p class="mut">Belum ada iPad. Muat naik CSV atau tambah di bawah.</p>' };
+  $('#dt').onclick=e=>{ const x=e.target.closest('[data-rm]'); if(!x) return;
+    const l=parseDevices(f0.devices.value).list; l.splice(+x.dataset.rm,1); f0.devices.value=deviceText(l); count() };
   f0.devices.addEventListener('input',count); count();
   $('#csvf').onchange=async e=>{ const file=e.target.files[0]; if(!file) return;
     const txt=(await file.text()).replace(/^\uFEFF/,''); f0.devices.value=[f0.devices.value.trim(),txt.trim()].filter(Boolean).join('\n'); e.target.value=''; count() };
@@ -522,6 +571,7 @@ document.addEventListener('click',async e=>{
   try{
     if(a==='lang'){lang=lang==='ms'?'en':'ms'; try{localStorage.setItem('ipad-lang',lang)}catch(_){} render()}
     else if(a==='menu') $('#wrap').classList.toggle('open');
+    else if(a==='install'){ if(installEvent){ const ev=installEvent; installEvent=null; ev.prompt(); await ev.userChoice; refreshInstall() } else installHelp() }
     else if(a==='login') store.login();
     else if(a==='setup'){ el.disabled=true; try{ await store.setup(); toast('Senarai dibuat. Sekarang tetapkan kebenaran (README langkah 4).') } finally{ el.disabled=false } }
     else if(a==='demologin'){ const n=$('#dn').value.trim(), m=$('#de').value.trim().toLowerCase();
@@ -539,7 +589,7 @@ document.addEventListener('click',async e=>{
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; const last=S.bookings.filter(x=>x.uid===S.user.uid).sort((a,b)=>b.created.localeCompare(a.created))[0]||{}; draft={name:last.name||S.user.name,jawatan:last.jawatan||'',bahagian:last.bahagian||'',from:S.sel,to:S.sel,session:S.session,qty:1,purpose:''}; S.view='form'; render(); scrollTo(0,0) }
-    else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false}
+    else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='print') printForm(b);
     else if(a==='csv') csv();
     else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }

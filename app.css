@@ -145,6 +145,65 @@ nav button:hover,nav a:hover{background:#f3f7e4}
   main{padding:8px 12px 30px}h2{font-size:22px}
 }
 
+/* ================= APP / PHONE ================= */
+.tabs,.mob,nav .me,.day .chip .sm{display:none}
+.day .chip span{font-size:inherit;font-weight:inherit}
+.steps{line-height:1.7;padding-left:20px}
+.tbl{overflow-x:auto}.tbl table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.tbl th{background:var(--bright);color:#062b10;text-align:left}.tbl th,.tbl td{border:1px solid #e4dcc3;padding:6px 8px}
+.tbl tr:nth-child(even) td{background:#fbfcf4}.tbl button{padding:2px 8px;min-height:0}
+summary{cursor:pointer;color:var(--g);font-weight:bold}
+.borang .need{background:#fff7a8!important;border-color:#d97706!important}
+.borang input.need,.borang textarea.need{border-bottom:2px solid #d97706!important}
+.borang #ag{border-radius:8px;padding:2px 8px}
+.borang #ag.need{border:2px solid #d97706}
+.borang canvas.need{border:2px dashed #d97706}
+.borang.tried .need{background:#ffe1dc!important;border-color:#b42318!important}
+.needbar{background:#fff7a8;border:1px solid #d97706;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:bold;margin:10px 0}
+.needbar.done{background:#e7f6ec;border-color:#1d8a3b;color:#146c2e}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media(max-width:760px){
+  body{font-size:15px;background:#f6f8f4}
+  input,select,textarea{font-size:16px;min-height:44px}
+  input[type=checkbox],input[type=radio]{min-height:0;width:18px;height:18px;vertical-align:middle}
+  button{min-height:42px;border-radius:10px}
+  header{top:0;height:calc(60px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;border-top-width:4px;border-bottom-width:3px}
+  header .desk{display:none}
+  header b{font-size:17px}
+  .demo{font-size:11px}
+  .wrap{min-height:0}
+  nav{padding:calc(14px + env(safe-area-inset-top)) 12px 20px}
+  nav .me{display:block;padding:4px 10px 12px;border-bottom:1px solid #e4dcc3;margin-bottom:12px;overflow-wrap:anywhere}
+  nav .me span{display:block;font-size:12px;color:var(--mut)}
+  nav .mob{display:block;margin-top:18px;border-top:1px solid #e4dcc3;padding-top:10px}
+  .crumb{display:none}
+  main{padding:14px 10px calc(92px + env(safe-area-inset-bottom))}
+  h2{font-size:21px}
+  .card{border-radius:14px;padding:12px}
+  .cal{gap:3px}
+  .cal .h{font-size:11px;padding:5px 0}
+  .day{min-height:64px;padding:4px 2px;align-items:stretch;justify-content:flex-start;text-align:center;border-radius:8px;gap:2px}
+  .day b{font-size:14px}
+  .day .chip{font-size:10px;line-height:1.3;padding:1px 0;margin-top:2px;white-space:nowrap;letter-spacing:-.2px}
+  .day .chip b{display:inline;font-size:10px}
+  .day.off span{display:none}
+  .day .chip .lg{display:none}.day .chip .sm{display:inline}
+  .day .chip.full b{display:block;font-size:9px}
+  main .card .row>button{white-space:nowrap}
+  .sess{gap:8px}.sess .day{min-height:78px;text-align:left;padding:12px}.sess .day b{font-size:16px}
+  #modal .bg{align-items:flex-end;padding:0}
+  #modal .box{border-radius:20px 20px 0 0;max-height:90dvh;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  #modal .box .row>button{flex:1}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom));width:max-content;max-width:92vw}
+  main .card .row>button.pri,main .card .row>button.red{flex:1}
+  .stats{gap:6px}
+  .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:10;background:#fff;border-top:3px solid var(--yellow);box-shadow:0 -2px 12px #0b4d3318;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .tabs button{flex:1;min-width:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;font-size:11px;color:#667085;border-radius:12px}
+  .tabs button span{font-size:20px;line-height:1.1}
+  .tabs button.on{background:var(--tint);color:var(--g);font-weight:bold}
+  .login{margin:calc(16px + env(safe-area-inset-top)) 14px 24px;max-width:none}
+}
+@media print{.tabs{display:none!important}}
 @media print{
   @page{size:A4;margin:10mm 12mm}
   body{background:#fff}
