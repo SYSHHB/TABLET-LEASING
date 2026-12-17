@@ -1,5 +1,7 @@
 (function(){
 'use strict';
+// Microsoft's hidden sign-in frame loads this page too: leave the address untouched so the main page can read it
+if (window.parent !== window && /[#&?](code|error)=/.test(location.hash)) return;
 const CFG = window.APP_CONFIG, DEMO = !CFG.clientId;
 const CREST = (window.ASSETS||{}).crest || 'crest.png', JAWI = (window.ASSETS||{}).jawi || 'jawi.png';
 
@@ -133,9 +135,23 @@ function SharePointStore(){
   const redirectUri = location.origin + location.pathname.replace(/index\.html$/,'');
   let pca, account, me, siteId, cb, timer, lastJson='', raw={bookings:[],slots:[],control:[]};
   const load = src => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
-  async function token(scopes){
+  const pending={}; // parallel requests share one token call
+  function token(scopes){
+    const k=scopes.join(' ');
+    return pending[k] ||= getToken(scopes).finally(()=>delete pending[k]);
+  }
+  async function getToken(scopes){
     try{ return (await pca.acquireTokenSilent({scopes,account})).accessToken }
-    catch(e){ if(e instanceof msal.InteractionRequiredAuthError){ await pca.acquireTokenRedirect({scopes,account}) } throw e }
+    catch(e){
+      const needsPage = e instanceof msal.InteractionRequiredAuthError || /monitor_window_timeout|iframe/i.test((e.errorCode||'')+' '+e.message);
+      if(!needsPage) throw e;
+      // go to the Microsoft page instead, at most once a minute so it can never loop
+      let last=0; try{ last=+sessionStorage.getItem('ipad-reauth')||0 }catch(_){}
+      if(Date.now()-last<60000) throw new Error('Log masuk Microsoft gagal. Log keluar dan log masuk semula. ('+(e.errorCode||e.message)+')');
+      try{ sessionStorage.setItem('ipad-reauth',Date.now()) }catch(_){}
+      await pca.acquireTokenRedirect({scopes,account});
+      return new Promise(()=>{}); // the page is leaving
+    }
   }
   async function api(url,method='GET',body,scopes=SCOPES){
     const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(scopes),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
