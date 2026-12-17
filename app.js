@@ -41,7 +41,9 @@ const mins = s => +s.slice(0,2)*60 + +s.slice(3,5);
 const hm = m => `${pad(m/60|0)}:${pad(m%60)}`;
 const addDays = (s,n) => {const d=parse(s); d.setDate(d.getDate()+n); return ymd(d)};
 const today = () => ymd(new Date());
-const newId = () => 'IPD-' + today().replace(/-/g,'').slice(2) + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
+// Booking ID: TABLET-DDMMYYYY-emailname, then -2, -3 ... for more bookings by the same person that day
+const newId = email => `TABLET-${today().split('-').reverse().join('')}-${email.split('@')[0]}`;
+const uniqueId = (id,taken) => { const used=new Set(taken); let x=id, n=2; while(used.has(x)) x=`${id}-${n++}`; return x };
 const toast = m => {const e=$('#toast'); e.textContent=m; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',3800)};
 const sigOk = s => typeof s==='string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
 
@@ -113,6 +115,7 @@ function DemoStore(){
     watch(f){cb=f; emit(); return ()=>{cb=null}},
     async create(b){
       if(freeRange(mem.days,b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
+      b.id=uniqueId(b.id,Object.keys(mem.bookings));
       segments(b.from,b.to,b.start,b.end).forEach(x=>{ (mem.days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} });
       mem.bookings[b.id]=b; save(); emit();
     },
@@ -235,6 +238,7 @@ function SharePointStore(){
         return peak(Object.fromEntries(list.map(x=>[x.itemId,x.data])),s,e);
       };
       if(S.settings.total - await usedBefore(Infinity) < b.qty) throw new Error('FULL');
+      b.id=uniqueId(b.id,(await all('IPadBookings')).map(x=>x.title));
       const slot=await add('IPadSlots',b.id,{d:b.from,s,e,q:b.qty});
       try{
         if(S.settings.total - await usedBefore(slot) < b.qty) throw new Error('FULL');
@@ -427,7 +431,7 @@ function formView(m){
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
-    const b={id:newId(),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
+    const b={id:newId(S.user.email),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
       qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
     $('#sb').disabled=busy=true;
     try{ await store.create(b); S.view='mine'; render(); toast(t('sent')) }
@@ -456,8 +460,9 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
+const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
 function mineView(m){
   const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid));
@@ -514,7 +519,7 @@ function collect(b){
   const out=new Set(S.bookings.filter(x=>x.status==='collected').flatMap(x=>x.serials||[]));
   const free=devices().filter(d=>!out.has(d.sn));
   const body = free.length>=b.qty
-    ? `<p>Pilih ${+b.qty} iPad:</p>${free.map(d=>`<label style="color:#000"><input type="checkbox" name="sn" value="${esc(d.sn)}"> ${esc([d.name,d.model,d.sn].filter(Boolean).join(' · '))}</label>`).join('')}`
+    ? `<p>Pilih ${+b.qty} iPad · <b id="pc">0/${+b.qty} dipilih</b></p><div class="pick">${devices().map((d,i)=>{const gone=out.has(d.sn); return `<label class="${gone?'gone':''}"><input type="checkbox" name="sn" value="${esc(d.sn)}" ${gone?'disabled':''}><i class="no">${i+1}</i><span><b>${esc(d.name||d.sn)}</b><small>${esc([d.model,d.sn].filter(Boolean).join(' · '))}${gone?' · SEDANG DIPINJAM':''}</small></span></label>`}).join('')}</div>`
     : `<p>Taip ${+b.qty} nombor siri (satu setiap baris):</p><textarea name="snt" rows="6" required></textarea>`;
   dialog('Serah iPad · '+esc(b.id),body,async f=>{
     const sn=f.has('snt')?f.get('snt').split('\n').map(x=>x.trim()).filter(Boolean):f.getAll('sn');
@@ -524,6 +529,8 @@ function collect(b){
     const info=up.map(x=>devices().find(d=>d.sn===x)||{});
     await store.update(b.id,{status:'collected',serials:up,models:info.map(d=>d.model||''),names:info.map(d=>d.name||''),collectedOn:today()});
   });
+  $('#df').addEventListener('change',()=>{ const c=$('#pc'); if(!c) return; const n=$('#df').querySelectorAll('[name=sn]:checked').length;
+    c.textContent=`${n}/${b.qty} dipilih`; c.style.color=n===b.qty?'#166534':'#b42318' });
 }
 function giveBack(b){
   dialog('Pengesahan pulangan · '+esc(b.id),`
