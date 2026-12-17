@@ -799,9 +799,16 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
-const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
+// each iPad with its number, lowest first
+const ipadRows = sns => sns.map(sn=>[devices().findIndex(d=>d.sn===sn)+1||'-', sn]).sort((a,b)=>(+a[0]||999)-(+b[0]||999));
+function ipadTable(sns){
+  const cell='border:1px solid #d5e5d9;padding:5px 10px';
+  return `<table style="border-collapse:collapse;width:100%;max-width:360px;margin:8px 0;color:#1d2433">
+    <tr style="background:#ecf8ee"><th style="${cell};width:34%">iPad No.</th><th style="${cell};text-align:left">${lang==='ms'?'No. siri':'Serial no.'}</th></tr>
+    ${ipadRows(sns).map(([no,sn])=>`<tr><td style="${cell};text-align:center;font-weight:bold">${no}</td><td style="${cell};font-family:monospace;font-size:15px">${esc(sn)}</td></tr>`).join('')}</table>`;
+}
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
 function mineView(m){
   const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid&&!b.deleted));
@@ -881,7 +888,7 @@ const mailBox = `<label style="color:#000;margin-top:10px"><input type="checkbox
 async function decideAndTell(b,patch,release,subject,f){
   await store.update(b.id,patch,release,b.tag);
   if(!f.has('mail')) return toast('Disimpan');
-  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[]), ...(patch.serials?[['iPad No.',ipadNos(patch.serials)||'-'],['No. siri',patch.serials.join(', ')]]:[])], patch.status==='approved'?approvedText(b.name):'');
+  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[]), ...(patch.serials?ipadRows(patch.serials).map(([no,sn])=>['iPad No. '+no,sn]):[])], patch.status==='approved'?approvedText(b.name):'');
   toast(sent==='demo'?'Disimpan (DEMO: email tidak dihantar)':sent?'Disimpan dan email dihantar':'Disimpan, tetapi email gagal dihantar');
 }
 
@@ -942,7 +949,7 @@ function giveBack(b){
    <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
    <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
-   <div id="warn" role="alert" hidden style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px 12px"><b>⚠️ Sahkan pulangan ${+b.qty} iPad?</b><br>${b.serials&&b.serials.length?`No. siri: ${b.serials.map(esc).join(', ')}<br>`:''}Pastikan iPad sudah diterima dan disemak. Tindakan ini tidak boleh diubah. Tekan <b>Ya, sahkan</b> untuk teruskan.</div>`,
+   <div id="warn" role="alert" hidden style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px 12px"><b>⚠️ Sahkan pulangan ${+b.qty} iPad?</b><br>${b.serials&&b.serials.length?ipadTable(b.serials):''}Pastikan iPad sudah diterima dan disemak. Tindakan ini tidak boleh diubah. Tekan <b>Ya, sahkan</b> untuk teruskan.</div>`,
    async f=>{
     const ok=$('#df button.pri');
     if(!sure){
