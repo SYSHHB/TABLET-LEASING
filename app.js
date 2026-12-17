@@ -118,9 +118,10 @@ async function sendMail(to,subject,b,extra,intro){
 }
 
 /* ---------- availability ---------- */
-const SESS = ['am','pm'];
-const sName = k => k==='am' ? (lang==='ms'?'Sesi Pagi':'Morning session') : (lang==='ms'?'Sesi Petang':'Afternoon session');
-const sTime = k => [S.settings[k+'Start'], S.settings[k+'End']];
+const SESS = ['am','pm','day'];
+const span = (k,set) => k==='day' ? [set.amStart,set.pmEnd] : [set[k+'Start'],set[k+'End']]; // full day: morning start to afternoon end
+const sName = k => k==='day' ? (lang==='ms'?'Sepanjang Hari':'Full day') : k==='am' ? (lang==='ms'?'Sesi Pagi':'Morning session') : (lang==='ms'?'Sesi Petang':'Afternoon session');
+const sTime = k => span(k,S.settings);
 const sFree = (d,k) => freeIn(S.days,d,...sTime(k).map(mins));
 const chip = (k,f) => `<i class="chip ${level(f)}">${k==='am'?(lang==='ms'?'Pagi':'AM'):(lang==='ms'?'<span class="lg">Petang</span><span class="sm">Ptg</span>':'PM')} <b>${f===0?(lang==='ms'?'PENUH':'FULL'):f}</b></i>`;
 const level = f => f===0?'full':f<=S.settings.total*0.3?'few':'ok';
@@ -296,7 +297,8 @@ function OneDriveStore(){
   function clean(f,settings){ // only the fields a requester may set, each checked
     const qty=Number(f.qty);
     if(!f||!realDate(f.from)||!SESS.includes(f.session)||!Number.isInteger(qty)||qty<1||qty>500) return null;
-    return {from:f.from,to:f.from,session:f.session,start:text(settings[f.session+'Start'],5),end:text(settings[f.session+'End'],5),qty};
+    const [start,end]=span(f.session,settings).map(v=>text(v,5));
+    return {from:f.from,to:f.from,session:f.session,start,end,qty};
   }
   const personal=p=>({name:text(p.name,80),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
   const IT_FIELDS=['form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
@@ -892,7 +894,7 @@ function dialog(title,body,onOk){
 function takenBy(b){ // iPads that cannot be given to this booking: on loan, or set aside for the same session
   const taken=new Map();
   S.bookings.filter(x=>x.id!==b.id&&!x.deleted).forEach(x=>{
-    const sameTime = x.from===b.from && x.session===b.session;
+    const sameTime = x.from===b.from && mins(x.start)<mins(b.end) && mins(b.start)<mins(x.end); // full day overlaps both sessions
     const why = x.status==='collected' ? 'SEDANG DIPINJAM' : x.status==='approved'&&sameTime ? 'SUDAH DITETAPKAN' : '';
     if(why) (x.serials||[]).forEach(sn=>taken.set(sn,why));
   });
@@ -1004,7 +1006,7 @@ function printForm(b){
   <div class="fl"><span>LAIN-LAIN :</span><div>iPad (${+b.qty} unit)</div></div>
   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☒ PEMBELIAN &nbsp;&nbsp; ☐ SEWA</div></div>
   <div class="fl"><span>TUJUAN :</span><div>${esc(b.purpose)}</div></div>
-  <div class="fl"><span>TEMPOH PINJAMAN :</span><div>${dmy(b.from)}, ${b.session==='am'?'Sesi Pagi':'Sesi Petang'} (${esc(b.start)}–${esc(b.end)}) &nbsp; (${esc(b.id)})</div></div>
+  <div class="fl"><span>TEMPOH PINJAMAN :</span><div>${dmy(b.from)}, ${b.session==='day'?'Sepanjang Hari':b.session==='am'?'Sesi Pagi':'Sesi Petang'} (${esc(b.start)}–${esc(b.end)}) &nbsp; (${esc(b.id)})</div></div>
   <div class="bar grey" style="margin-top:10px">PERALATAN</div><table><tr><th style="width:36px">BIL</th><th>PERALATAN</th><th style="width:42%">NOMBOR SIRI</th></tr>${rows}</table>
   <p style="margin:8px 0 2px">Dengan ini saya</p><div>☒ <b>Bersetuju dan berjanji bahawa</b></div>${agreement}
   <div>☐ <b>Tidak bersetuju</b></div><div class="fl"><span>Ulasan tidak Bersetuju :</span><div></div></div>
