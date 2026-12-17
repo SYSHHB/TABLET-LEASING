@@ -253,7 +253,7 @@ function SharePointStore(){
       me={uid:email,email,name:account.name||email,owner:OWNERS.includes(email)};
       authCb(me);
     },
-    login(){ if(!pca) return toast('Sebentar, sedang dimuatkan'); pca.loginRedirect({scopes:SCOPES,prompt:'select_account'}).catch(e=>toast(e.message)) },
+    login(){ if(!pca) return toast('Sebentar, sedang dimuatkan'); pca.loginRedirect({scopes:SCOPES,prompt:'select_account',domainHint:CFG.emailDomain}).catch(e=>toast(e.message)) },
     logout(){ pca.logoutRedirect({account,postLogoutRedirectUri:redirectUri}) },
     watch(f){
       cb=f; lastJson=''; refresh();
@@ -359,10 +359,11 @@ function setupView(m){
     : `<div class="card">Sistem belum sedia. Sila hubungi Bahagian Teknologi Maklumat.</div>`;
 }
 function loginScreen(app){
-  app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
+  app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
   ${DEMO?`<div style="text-align:left"><label>Nama</label><input id="dn" placeholder="Nama penuh"><label style="margin-top:8px">Email</label><input id="de" placeholder="nama@${CFG.emailDomain}">
      <p><label><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label></p></div><button class="pri" data-a="demologin" style="width:100%">Log masuk (DEMO)</button>`
    :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>`}
+  <p class="mut">${lang==='ms'?'Log masuk menggunakan email sekolah':'Sign in using your school email'} <b>(@${esc(CFG.emailDomain)})</b></p>
   <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div>`;
 }
 function calView(m){

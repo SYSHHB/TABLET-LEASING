@@ -8,7 +8,7 @@ window.APP_CONFIG = {
   site: {
     host: "syayasanedu-my.sharepoint.com",
     path: "/personal/it_helpdesk_syayasan_edu_bn",
-    id: ""                                                // shown in Tetapan after setup; paste it here
+    id: "syayasanedu-my.sharepoint.com,594ff947-6347-4b7c-aacd-5ad1ba92f148,ab523b4e-0539-4467-b562-610efda39f57"
   },
   admins: ["it.helpdesk@syayasan.edu.bn", "zulfa.zaini@syayasan.edu.bn"],
   // Other systems shown in the sidebar (edit or add your own)
