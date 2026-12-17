@@ -11,7 +11,6 @@ window.APP_CONFIG = {
   // Other systems shown in the sidebar (edit or add your own)
   links: [
     ["IT Helpdesk",  "https://ithelpdesk.syayasan.edu.bn"],
-    ["IT Inventory", "https://itinventory.syayasan.edu.bn"],
     ["School Map",   "https://map.syayasan.edu.bn"]
   ],
   emailDomain: "syayasan.edu.bn", // only this domain may sign in
