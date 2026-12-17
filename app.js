@@ -392,13 +392,18 @@ function OneDriveStore(){
     if(!cb) return;
     const missing={missing:true,settings:{},days:{},bookings:[]};
     try{
+      meterTo(35);
       if(!await find() || (!ids.decisionsId&&!isOwner())) return cb(missing);
       await redeem();
+      meterTo(60);
       await pull();
+      meterTo(92);
       const {control,list}=await combine();
       const d={settings:{...(control.settings||{})}, days:daysOf(list), bookings:list.filter(b=>isStaff(control.settings,me)||b.email===me.email)};
       const j=JSON.stringify(d);
-      if(j!==lastJson){ lastJson=j; cb(d) }
+      if(j!==lastJson){
+        if(!lastJson){ meterTo(100); await new Promise(r=>setTimeout(r,700)); if(!cb) return } // let the meter reach 100%
+        lastJson=j; cb(d) }
     }catch(e){
       if(e.status===404) cb(missing);
       else { toast(e.message); if(!lastJson) cb({failed:e.message,settings:{},days:{},bookings:[]}) }
@@ -595,9 +600,32 @@ function render(){
   <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
   (S.loading?loadingView:S.failed?failView:S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
 }
-function loadingView(m){
-  m.innerHTML=`<div class="loading" role="status"><i class="spin"></i><p>${lang==='ms'?'Memuatkan…':'Loading…'}</p></div>`;
+/* ---------- loading meter ---------- */
+// real stages set the goal; the needle glides there and creeps a little while it waits
+const meter={shown:0,goal:12,timer:null};
+const MSTEPS=[[30,'Log masuk','Signing in'],[55,'Sambung ke OneDrive','Connecting to OneDrive'],[92,'Baca tempahan','Reading bookings'],[100,'Sedia','Ready']];
+function meterTo(v){ meter.goal=Math.max(meter.goal,v) }
+function meterReset(){ meter.shown=0; meter.goal=12 }
+function meterHtml(){
+  const ms=lang==='ms';
+  return `<div class="meter" id="meter" role="progressbar" aria-label="${ms?'Memuatkan':'Loading'}" aria-valuemin="0" aria-valuemax="100">
+    <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div>
+    <div class="mbar"><i id="mfill"></i></div>
+    <p id="mtext"></p>
+    <ul>${MSTEPS.map((x,i)=>`<li id="ms${i}"><span></span>${ms?x[1]:x[2]}</li>`).join('')}</ul></div>`;
 }
+function meterPaint(){
+  if(!$('#meter')){ clearInterval(meter.timer); meter.timer=null; return }
+  const cap=meter.goal>=100?100:Math.min(96,meter.goal+18);
+  meter.shown=Math.min(cap, meter.shown + (meter.shown<meter.goal ? Math.max(1,(meter.goal-meter.shown)/6) : 0.15));
+  const n=Math.floor(meter.shown), now=MSTEPS.findIndex(x=>n<x[0]), at=now<0?MSTEPS.length-1:now;
+  $('#meter').setAttribute('aria-valuenow',n); $('#mpct').textContent=n+'%';
+  $('#mdial').style.setProperty('--p',n); $('#mfill').style.width=n+'%';
+  MSTEPS.forEach((x,i)=>{ const li=$('#ms'+i); li.className=n>=x[0]?'done':i===at?'on':''; li.firstChild.textContent=n>=x[0]?'✓':'' });
+  $('#mtext').textContent=n>=100?(lang==='ms'?'Siap!':'Done!'):MSTEPS[at][lang==='ms'?1:2]+'…';
+}
+function meterRun(){ meterPaint(); if(!meter.timer && $('#meter')) meter.timer=setInterval(meterPaint,60) }
+function loadingView(m){ m.innerHTML=meterHtml(); meterRun() }
 function failView(m){
   m.innerHTML=`<div class="card"><p>${lang==='ms'?'Data tidak dapat dimuatkan.':'The data could not be loaded.'}<br><span class="mut">${esc(S.failed)}</span></p><button class="pri" data-a="reload">🔄 ${lang==='ms'?'Cuba semula':'Try again'}</button></div>`;
 }
@@ -1071,8 +1099,12 @@ function alertNew(){ // staff: tell them when a new booking arrives while the ap
   }
 }
 
+// the first screen, while the sign-in is being checked
+$('#app').innerHTML=`<div class="loading splash" role="status">${meterHtml()}</div>`; meterRun();
+
 Promise.resolve(store.init(u=>{
   if(unwatch){unwatch(); unwatch=null}
+  meterReset(); if(u) meterTo(35);
   S.user=u; S.loading=!!u; S.failed=''; S.known=null; applyRole(); S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
   render();
   if(u) unwatch=store.watch(d=>{
