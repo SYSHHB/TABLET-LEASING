@@ -99,6 +99,8 @@ function peak(items,s,e){ // most units in use at any moment inside [s,e)
   return Math.max(0,...points.map(p=>list.reduce((n,i)=>n+(i.s<=p&&i.e>p?i.q:0),0)));
 }
 const freeIn = (days,d,s,e) => Math.max(0, S.settings.total - peak((days[d]||{}).items,s,e));
+// deleted bookings stop counting, but their slot stays so they can be restored
+const liveDays = (days,gone) => Object.fromEntries(Object.entries(days).map(([d,v])=>[d,{items:Object.fromEntries(Object.entries(v.items||{}).filter(([id])=>!gone(id)))}]));
 const freeRange = (days,f,to,a,b) => Math.min(...segments(f,to,a,b).map(x=>freeIn(days,x.d,x.s,x.e)));
 
 /* ---------- storage: demo (this browser) ---------- */
@@ -106,7 +108,8 @@ function DemoStore(){
   let mem = {settings:{...CFG.defaults}, days:{}, bookings:{}, user:null}, cb, authCb;
   try{ mem = JSON.parse(localStorage.getItem('ipad-demo')) || mem }catch(e){}
   const save=()=>{ try{localStorage.setItem('ipad-demo',JSON.stringify(mem))}catch(e){} };
-  const emit=()=>{ if(!mem.user||!cb) return; cb({settings:mem.settings, days:mem.days,
+  const days=()=>liveDays(mem.days,id=>mem.bookings[id]&&mem.bookings[id].deleted);
+  const emit=()=>{ if(!mem.user||!cb) return; cb({settings:mem.settings, days:days(),
       bookings:Object.values(mem.bookings).filter(b=>mem.user.admin||b.uid===mem.user.uid)}) };
   return {
     init(a){authCb=a; a(mem.user)},
@@ -114,7 +117,7 @@ function DemoStore(){
     logout(){mem.user=null; save(); authCb(null)},
     watch(f){cb=f; emit(); return ()=>{cb=null}},
     async create(b){
-      if(freeRange(mem.days,b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
+      if(freeRange(days(),b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
       b.id=uniqueId(b.id,Object.keys(mem.bookings));
       segments(b.from,b.to,b.start,b.end).forEach(x=>{ (mem.days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} });
       mem.bookings[b.id]=b; save(); emit();
@@ -123,6 +126,10 @@ function DemoStore(){
       const b=mem.bookings[id]; Object.assign(b,patch);
       if(release) segments(b.from,b.to,b.start,b.end).forEach(x=>{ if(mem.days[x.d]) delete mem.days[x.d].items[id] });
       save(); emit();
+    },
+    async purge(id){
+      const b=mem.bookings[id]; segments(b.from,b.to,b.start,b.end).forEach(x=>{ if(mem.days[x.d]) delete mem.days[x.d].items[id] });
+      delete mem.bookings[id]; save(); emit();
     },
     async saveSettings(s){mem.settings=s; save(); emit()}
   };
@@ -179,7 +186,7 @@ function SharePointStore(){
   function view(){
     const control=Object.fromEntries(raw.control.map(c=>[c.title,c.data]));
     const days={};
-    raw.slots.forEach(x=>{ const d=x.data; (days[d.d] ||= {items:{}}).items[x.title]={s:d.s,e:d.e,q:d.q} });
+    raw.slots.filter(x=>!(control[x.title]||{}).deleted).forEach(x=>{ const d=x.data; (days[d.d] ||= {items:{}}).items[x.title]={s:d.s,e:d.e,q:d.q} });
     // Status comes from IT's record, never from the user's own item (except cancelling)
     const bookings=raw.bookings.map(x=>{
       const d=control[x.title]||{}, own=x.by||x.data.email;
@@ -234,7 +241,8 @@ function SharePointStore(){
     async create(b){
       const [s,e]=[mins(b.start),mins(b.end)];
       const usedBefore=async mine=>{ // count slots saved before mine, so two people cannot take the last iPad
-        const list=(await all('IPadSlots')).filter(x=>x.data.d===b.from && x.itemId<mine);
+        const gone=new Set((await all('IPadControl')).filter(c=>c.data.deleted).map(c=>c.title));
+        const list=(await all('IPadSlots')).filter(x=>x.data.d===b.from && x.itemId<mine && !gone.has(x.title));
         return peak(Object.fromEntries(list.map(x=>[x.itemId,x.data])),s,e);
       };
       if(S.settings.total - await usedBefore(Infinity) < b.qty) throw new Error('FULL');
@@ -250,6 +258,12 @@ function SharePointStore(){
       if(me.admin) await decide(id,patch);
       else { const x=(await all('IPadBookings')).find(x=>x.title===id); await set('IPadBookings',x.itemId,{...x.data,status:patch.status}) }
       if(free) await release(id);
+      await refresh();
+    },
+    async purge(id){ // admin only: remove every trace
+      await release(id);
+      for(const list of ['IPadBookings','IPadControl'])
+        for(const x of (await all(list)).filter(x=>x.title===id)) await del(list,x.itemId);
       await refresh();
     },
     async saveSettings(s){ await decide('settings',s); await refresh() },
@@ -351,7 +365,7 @@ async function setDates(list,open){
     if(!open) closed.add(d); else if(S.settings.offDays.includes(parse(d).getDay())) opened.add(d); });
   await store.saveSettings({...S.settings, closed:[...closed].sort(), opened:[...opened].sort()});
   render();
-  const hit=open?0:S.bookings.filter(b=>['pending','approved'].includes(b.status)&&list.some(d=>d>=b.from&&d<=b.to)).length;
+  const hit=open?0:S.bookings.filter(b=>!b.deleted&&['pending','approved'].includes(b.status)&&list.some(d=>d>=b.from&&d<=b.to)).length;
   toast(hit?`Ditutup. Perhatian: ${hit} tempahan sedia ada pada tarikh ini masih aktif, semak di Admin.`:'Disimpan');
 }
 function dayPanel(){
@@ -457,22 +471,25 @@ function cardOf(b,admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
     if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+btn('reject','Batal','red');
     if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri');
+    if(b.status!=='collected') actions+=btn('del','🗑 Padam','red');
+    if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
 function mineView(m){
-  const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid));
+  const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid&&!b.deleted));
   m.innerHTML=`<h2>${t('mine')}</h2>${l.map(b=>cardOf(b,false)).join('')||`<div class="card mut">${t('none')}</div>`}`;
 }
 function adminView(m){
   if(!S.user.admin) return;
   const F={active:['pending','approved','collected'],pending:['pending'],collected:['collected'],all:null}[S.filter];
-  const l=sorted(S.bookings.filter(b=>!F||F.includes(b.status)));
-  m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua']].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button></div>
+  const bin=S.bookings.filter(b=>b.deleted);
+  const l=sorted(S.filter==='deleted'?bin:S.bookings.filter(b=>!b.deleted&&(!F||F.includes(b.status))));
+  m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua'],['deleted',`🗑 Dipadam (${bin.length})`]].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button></div>
    ${l.map(b=>cardOf(b,true)).join('')||`<div class="card mut">${t('none')}</div>`}`;
 }
 function setView(m){
@@ -567,7 +584,7 @@ function printForm(b){
 function csv(){
   const h=['id','status','name','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
   const cell=v=>{v=String(Array.isArray(v)?v.join(' '):v??''); if(/^[=+\-@\t\r]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'};
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+[h.join(','),...S.bookings.map(b=>h.map(k=>cell(b[k])).join(','))].join('\r\n')],{type:'text/csv'}));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+[h.join(','),...S.bookings.filter(b=>!b.deleted).map(b=>h.map(k=>cell(b[k])).join(','))].join('\r\n')],{type:'text/csv'}));
   a.download='rekod-peminjaman-ipad.csv'; a.click();
 }
 
@@ -603,6 +620,12 @@ document.addEventListener('click',async e=>{
     else if(a==='cancel') dialog(t('cancelB'),`<p>${esc(b.id)}?</p>`,()=>store.update(b.id,{status:'cancelled'},true));
     else if(a==='approve') await store.update(b.id,{status:'approved',approvedBy:S.user.email});
     else if(a==='reject') dialog('Tolak / batal tempahan','<label>Sebab</label><input name="r" required>',f=>store.update(b.id,{status:'rejected',reason:f.get('r')},true));
+    else if(a==='del') dialog('Padam tempahan',`<p><b>${esc(b.id)}</b><br>Rekod akan dipindahkan ke tab <b>Dipadam</b>. Anda boleh pulihkannya semula.</p>`,
+      ()=>store.update(b.id,{deleted:{on:today(),by:S.user.email}}));
+    else if(a==='restore'){
+      if(['pending','approved'].includes(b.status) && freeRange(S.days,b.from,b.to,b.start,b.end)<b.qty) return toast('Tidak boleh pulihkan: unit iPad untuk sesi ini sudah penuh.');
+      await store.update(b.id,{deleted:null}); toast('Dipulihkan') }
+    else if(a==='purge') dialog('Padam kekal',`<p><b>${esc(b.id)}</b><br><b style="color:#b42318">Tindakan ini tidak boleh dibatalkan.</b></p>`,()=>store.purge(b.id));
     else if(a==='collect') collect(b);
     else if(a==='return') giveBack(b);
   }catch(err){toast(err.message)}
