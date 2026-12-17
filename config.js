@@ -6,7 +6,7 @@ window.APP_CONFIG = {
   tenantId: "d3ab4c65-3ba1-4c04-98fd-66a0c7730cdf",   // same page > Directory (tenant) ID
   // Data is stored as files in the OneDrive of the account below, folder "Ipad SYSHHB".
   // The three IDs are shown in Tetapan after the folders are created; paste them here.
-  store: { owner: "it.helpdesk@syayasan.edu.bn", driveId: "b!R_lPWUdjfEuqzVrRupLxSE47Uqs5BWdEtWJhDv2jn1e619-HvmPEQrnstLIZc1T6", dataId: "01O26XY4VWCRR63QJGANAKIKW4XLLV5POA", controlId: "01O26XY4QZMRFE5HSWTFHLK74W76VCLEX7" },
+  store: { owner: "it.helpdesk@syayasan.edu.bn", driveId: "b!R_lPWUdjfEuqzVrRupLxSE47Uqs5BWdEtWJhDv2jn1e619-HvmPEQrnstLIZc1T6", dataId: "01O26XY4VWCRR63QJGANAKIKW4XLLV5POA", controlId: "01O26XY4QZMRFE5HSWTFHLK74W76VCLEX7", decisionsId: "01O26XY4UEKOCXZGVKHFCYZBZ776OU2LFL", keysId: "01O26XY4U5TPJXI5EU6RDZPNBCSSQPCBLM", dataLink: "https://syayasanedu-my.sharepoint.com/:f:/g/personal/it_helpdesk_syayasan_edu_bn/IgC2FGPtwSYDQKQq3LrXXr3AAdra2C5M3nJmasU4sc6hOZs", controlLink: "https://syayasanedu-my.sharepoint.com/:f:/g/personal/it_helpdesk_syayasan_edu_bn/IgAZZEpOnlaZTrV_lv-qJZL_AfUsx5959yjUh1mICXXGwT8", decisionsLink: "https://syayasanedu-my.sharepoint.com/:f:/g/personal/it_helpdesk_syayasan_edu_bn/IgCEU4V8mqo5RYyHP_-dTSyrAazAg5vYMYL5-QSnji9Migs" },
   admins: ["it.helpdesk@syayasan.edu.bn", "zulfa.zaini@syayasan.edu.bn"],
   // Other systems shown in the sidebar (edit or add your own)
   links: [
