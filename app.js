@@ -603,26 +603,21 @@ function render(){
 /* ---------- loading meter ---------- */
 // real stages set the goal; the needle glides there and creeps a little while it waits
 const meter={shown:0,goal:12,timer:null};
-const MSTEPS=[[30,'Log masuk','Signing in'],[55,'Sambung ke OneDrive','Connecting to OneDrive'],[92,'Baca tempahan','Reading bookings'],[100,'Sedia','Ready']];
 function meterTo(v){ meter.goal=Math.max(meter.goal,v) }
 function meterReset(){ meter.shown=0; meter.goal=12 }
 function meterHtml(){
   const ms=lang==='ms';
   return `<div class="meter" id="meter" role="progressbar" aria-label="${ms?'Memuatkan':'Loading'}" aria-valuemin="0" aria-valuemax="100">
     <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div>
-    <div class="mbar"><i id="mfill"></i></div>
-    <p id="mtext"></p>
-    <ul>${MSTEPS.map((x,i)=>`<li id="ms${i}"><span></span>${ms?x[1]:x[2]}</li>`).join('')}</ul></div>`;
+    <div class="mbar"><i id="mfill"></i></div></div>`;
 }
 function meterPaint(){
   if(!$('#meter')){ clearInterval(meter.timer); meter.timer=null; return }
   const cap=meter.goal>=100?100:Math.min(96,meter.goal+18);
   meter.shown=Math.min(cap, meter.shown + (meter.shown<meter.goal ? Math.max(1,(meter.goal-meter.shown)/6) : 0.15));
-  const n=Math.floor(meter.shown), now=MSTEPS.findIndex(x=>n<x[0]), at=now<0?MSTEPS.length-1:now;
+  const n=Math.floor(meter.shown);
   $('#meter').setAttribute('aria-valuenow',n); $('#mpct').textContent=n+'%';
   $('#mdial').style.setProperty('--p',n); $('#mfill').style.width=n+'%';
-  MSTEPS.forEach((x,i)=>{ const li=$('#ms'+i); li.className=n>=x[0]?'done':i===at?'on':''; li.firstChild.textContent=n>=x[0]?'✓':'' });
-  $('#mtext').textContent=n>=100?(lang==='ms'?'Siap!':'Done!'):MSTEPS[at][lang==='ms'?1:2]+'…';
 }
 function meterRun(){ meterPaint(); if(!meter.timer && $('#meter')) meter.timer=setInterval(meterPaint,60) }
 function loadingView(m){ m.innerHTML=meterHtml(); meterRun() }

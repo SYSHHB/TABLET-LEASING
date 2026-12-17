@@ -240,13 +240,5 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .meter .face b{font-size:28px;color:var(--g);font-variant-numeric:tabular-nums}
 .meter .mbar{width:100%;height:10px;border-radius:99px;background:#e3efe5;overflow:hidden}
 .meter .mbar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--g2),var(--bright),var(--yellow))}
-.meter p{margin:0;color:var(--g);font-weight:bold}
-.meter ul{list-style:none;margin:4px 0 0;padding:0;width:100%;text-align:left;font-weight:normal}
-.meter li{display:flex;align-items:center;gap:10px;padding:5px 0;color:#98a2b3}
-.meter li span{width:20px;height:20px;border-radius:50%;border:2px solid #d0d5dd;display:flex;align-items:center;justify-content:center;font-size:12px;box-sizing:border-box}
-.meter li.on{color:var(--g);font-weight:bold}
-.meter li.on span{border-color:var(--yellow);border-top-color:var(--g2);animation:spin .8s linear infinite}
-.meter li.done{color:#344054}
-.meter li.done span{background:var(--g2);border-color:var(--g2);color:#fff}
 @keyframes beat{50%{transform:scale(1.08)}}
-@media (prefers-reduced-motion:reduce){.meter .face img,.meter li.on span{animation:none}}
+@media (prefers-reduced-motion:reduce){.meter .face img{animation:none}}
