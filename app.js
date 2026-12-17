@@ -683,7 +683,7 @@ document.addEventListener('click',async e=>{
       await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
-    else if(a==='agree'){ $('#modal').innerHTML=''; const last=S.bookings.filter(x=>x.uid===S.user.uid).sort((a,b)=>b.created.localeCompare(a.created))[0]||{}; draft={name:last.name||S.user.name,jawatan:last.jawatan||'',bahagian:last.bahagian||'',from:S.sel,to:S.sel,session:S.session,qty:1,purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:'',jawatan:'',bahagian:'',from:S.sel,to:S.sel,session:S.session,qty:1,purpose:''}; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='print') printForm(b);
     else if(a==='csv') csv();
