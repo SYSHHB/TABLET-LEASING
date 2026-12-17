@@ -100,6 +100,16 @@ const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
 <p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. Please open the <b>Tablet SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, get your <b>Head of Department's signature</b> on the printed form, and submit it to the <b>IT Department</b> for further action. Thank you.</i></p>`;
+// wording of the thank-you email after the iPads are returned
+const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
+<p>${esc(name)},</p>
+<p>Terima kasih. Pulangan iPad anda telah <b>diterima dan disahkan</b> oleh Bahagian Teknologi Maklumat.</p>
+<p>Kami menghargai kerjasama anda dalam menjaga peralatan sekolah serta memulangkannya untuk kegunaan warga sekolah yang lain.</p>
+<p>Untuk peminjaman seterusnya, sila buat tempahan melalui sistem <b>Tablet SYSHHB</b> sekurang-kurangnya <b>${leadDays()} hari bekerja</b> sebelum tarikh penggunaan. Tempahan hanya diterima melalui sistem ini.</p>
+<p>Sekian, terima kasih.</p>
+<p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
+<hr>
+<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>Tablet SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
 async function sendMail(to,subject,b,extra,intro){
   if(!to.length) return true;
   const rows=[['ID',b.id],['Nama',b.name],['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
@@ -173,9 +183,11 @@ function DemoStore(){
     },
     async purge(id){
       const b=mem.bookings[id]; segments(b.from,b.to,b.start,b.end).forEach(x=>{ if(mem.days[x.d]) delete mem.days[x.d].items[id] });
-      delete mem.bookings[id]; save(); emit();
+      delete mem.bookings[id]; delete (mem.forms||{})[id]; save(); emit();
     },
     async mail(){ return 'demo' },
+    async saveForm(id,data){ (mem.forms ||= {})[id]=data; try{ localStorage.setItem('ipad-demo',JSON.stringify(mem)) }catch(e){ delete mem.forms[id]; throw new Error('Storan demo penuh') } },
+    async loadForm(id){ return (mem.forms||{})[id] },
     async saveSettings(s){mem.settings=s; save(); emit()}
   };
 }
@@ -241,7 +253,7 @@ function OneDriveStore(){
   const label = k => ({data:'Bookings',control:'Control',decisions:'Decisions',keys:'Keys'})[k];
   async function all(k){ // every file in a folder; unchanged files come from memory
     let url=folder(k)+'/children?$top=200', items=[];
-    while(url){ const j=await api(url,'GET',undefined,label(k)); items=items.concat(j.value.filter(i=>!(i.size>300000))); url=j['@odata.nextLink'] }
+    while(url){ const j=await api(url,'GET',undefined,label(k)); items=items.concat(j.value.filter(i=>!(i.size>300000)&&!i.name.startsWith('f-'))); url=j['@odata.nextLink'] }
     return (await Promise.all(items.filter(i=>i.name.endsWith('.json')).map(async i=>{
       if(!cache[i.id]||cache[i.id].tag!==i.eTag){
         try{ const r=await fetch(i['@microsoft.graph.downloadUrl']); if(!r.ok) return null; cache[i.id]={tag:i.eTag,data:await r.json()} }catch(e){ return null }
@@ -287,7 +299,7 @@ function OneDriveStore(){
     return {from:f.from,to:f.from,session:f.session,start:text(settings[f.session+'Start'],5),end:text(settings[f.session+'End'],5),qty};
   }
   const personal=p=>({name:text(p.name,80),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
-  const IT_FIELDS=['status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
+  const IT_FIELDS=['form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
   const itFields=d=>{
     const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
     if(o.status && !['pending','approved','rejected','collected','returned','cancelled'].includes(o.status)) delete o.status;
@@ -465,8 +477,20 @@ function OneDriveStore(){
       }
       await refresh();
     },
+    async saveForm(id,data){ // encrypted: only admins and data entry can open it
+      if(!ids.decisionsId) throw new Error('Klik Tetapan > Kongsi folder automatik dahulu.');
+      await pull(); // needs the public key
+      await put('decisions','f-'+id,{sealed:await seal({data})});
+    },
+    async loadForm(id){
+      await loadKey();
+      const item=await api(`${folder('decisions')}:/${encodeURIComponent('f-'+id)}.json`,'GET',undefined,'Decisions');
+      const r=await fetch(item['@microsoft.graph.downloadUrl']); if(!r.ok) return null;
+      return ((await unseal((await r.json()).sealed))||{}).data;
+    },
     async purge(id){ // admin only: remove every trace
       await pull();
+      try{ await api(`${folder('decisions')}:/${encodeURIComponent('f-'+id)}.json`,'DELETE',undefined,'Decisions') }catch(e){ if(e.status!==404) throw e }
       for(const k of ['data','control','decisions'])
         for(const x of raw[k].filter(x=>x.name===(k==='data'?'b-':'d-')+id)) await del(k,x.itemId);
       await refresh();
@@ -656,7 +680,7 @@ function formView(m){
    <div class="fl"><span>${t('div')} :</span><input name="bahagian" required maxlength="80" list="bl" value="${esc(d.bahagian)}"><datalist id="bl"><option>Sekolah Yayasan SHHB - Primary<option>Sekolah Yayasan SHHB - Secondary<option>Taska<option>Bahagian Teknologi Maklumat</datalist></div>
    <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp; ☐ KOMPUTER &nbsp; ☐ PRINTER</div></div>
    <div class="fl"><span>LAIN-LAIN :</span><div>iPad</div></div>
-   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☐ PEMBELIAN &nbsp; ☒ SEWA</div></div>
+   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☒ PEMBELIAN &nbsp; ☐ SEWA</div></div>
    <div class="bar grey" style="margin:14px 0 4px">MAKLUMAT PEMINJAMAN</div>
    <div class="grid2"><div><label>${t('from')}</label><input type="date" name="from" required value="${d.from}" min="${earliest()}"></div>
     <div><label>${lang==='ms'?'Sesi':'Session'}</label><select name="session" required><option value="">-- ${lang==='ms'?'Pilih sesi':'Choose session'} --</option>${SESS.map(k=>`<option value="${k}" ${d.session===k?'selected':''}>${sName(k)} (${sTime(k).join('–')})</option>`).join('')}</select></div></div>
@@ -727,12 +751,22 @@ function pen(c){
 /* ---------- lists ---------- */
 const isLate = b => b.status==='collected' && `${b.to} ${b.end}` < `${today()} ${hm(new Date().getHours()*60+new Date().getMinutes())}`;
 const badge = b => `<span class="badge s-${isLate(b)?'late':b.status}">${t(isLate(b)?'late':b.status)}</span>`;
+// the borrower may print only after IT has approved and said which iPads
+const canPrint = b => ['approved','collected'].includes(b.status) && !!(b.serials&&b.serials.length);
+function waitText(b){
+  const ms=lang==='ms';
+  const msg = b.status==='pending' ? (ms?'Borang boleh dicetak selepas IT meluluskan dan menetapkan iPad.':'You can print the form after IT approves and assigns your iPad.')
+    : b.status==='approved' && !canPrint(b) ? (ms?'Diluluskan. Menunggu IT menetapkan iPad sebelum borang boleh dicetak.':'Approved. Waiting for IT to assign your iPad before you can print.') : '';
+  return msg ? `<br><span class="note">⏳ ${msg}</span>` : '';
+}
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=btn('print',t('print'));
+  let actions=b.status!=='returned'&&(admin||canPrint(b))?btn('print',t('print')):'';
+  if(admin&&['approved','collected','returned'].includes(b.status))
+    actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
-    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+btn('reject','Batal','red');
+    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
     if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri');
     actions+=btn('note','📝 Nota');
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
@@ -740,7 +774,7 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${!admin&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
@@ -822,7 +856,7 @@ const mailBox = `<label style="color:#000;margin-top:10px"><input type="checkbox
 async function decideAndTell(b,patch,release,subject,f){
   await store.update(b.id,patch,release,b.tag);
   if(!f.has('mail')) return toast('Disimpan');
-  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[])], patch.status==='approved'?approvedText(b.name):'');
+  const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[]), ...(patch.serials?[['iPad No.',ipadNos(patch.serials)||'-'],['No. siri',patch.serials.join(', ')]]:[])], patch.status==='approved'?approvedText(b.name):'');
   toast(sent==='demo'?'Disimpan (DEMO: email tidak dihantar)':sent?'Disimpan dan email dihantar':'Disimpan, tetapi email gagal dihantar');
 }
 
@@ -831,41 +865,121 @@ function dialog(title,body,onOk){
   $('#modal').innerHTML=`<div class="bg"><form class="box" id="df"><h3 style="margin-top:0">${title}</h3>${body}<div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" data-a="closem">${t('cancel')}</button><button class="pri">OK</button></div></form></div>`;
   $('#df').onsubmit=async e=>{e.preventDefault(); try{ if(await onOk(new FormData(e.target))!==false) $('#modal').innerHTML='' }catch(err){toast(err.message)}};
 }
-function collect(b){
-  const out=new Set(S.bookings.filter(x=>x.status==='collected').flatMap(x=>x.serials||[]));
-  const free=devices().filter(d=>!out.has(d.sn));
-  const body = free.length>=b.qty
-    ? `<p>Pilih ${+b.qty} iPad · <b id="pc">0/${+b.qty} dipilih</b></p><div class="pick">${devices().map((d,i)=>{const gone=out.has(d.sn); return `<label class="${gone?'gone':''}"><input type="checkbox" name="sn" value="${esc(d.sn)}" ${gone?'disabled':''}><i class="no">${i+1}</i><span><b>${esc(d.name||d.sn)}</b><small>${esc([d.model,d.sn].filter(Boolean).join(' · '))}${gone?' · SEDANG DIPINJAM':''}</small></span></label>`}).join('')}</div>`
-    : `<p>Taip ${+b.qty} nombor siri (satu setiap baris):</p><textarea name="snt" rows="6" required></textarea>`;
-  dialog('Serah iPad · '+esc(b.id),body,async f=>{
-    const sn=f.has('snt')?f.get('snt').split('\n').map(x=>x.trim()).filter(Boolean):f.getAll('sn');
-    if(sn.length!==b.qty){toast(`Perlu ${b.qty} nombor siri`); return false}
-    const up=sn.map(x=>x.toUpperCase());
-    if(new Set(up).size!==up.length){toast('Nombor siri berulang'); return false}
-    const info=up.map(x=>devices().find(d=>d.sn===x)||{});
-    await store.update(b.id,{status:'collected',serials:up,models:info.map(d=>d.model||''),names:info.map(d=>d.name||''),collectedOn:today()});
+/* ---------- choosing the actual iPads ---------- */
+function takenBy(b){ // iPads that cannot be given to this booking: on loan, or set aside for the same session
+  const taken=new Map();
+  S.bookings.filter(x=>x.id!==b.id&&!x.deleted).forEach(x=>{
+    const sameTime = x.from===b.from && x.session===b.session;
+    const why = x.status==='collected' ? 'SEDANG DIPINJAM' : x.status==='approved'&&sameTime ? 'SUDAH DITETAPKAN' : '';
+    if(why) (x.serials||[]).forEach(sn=>taken.set(sn,why));
   });
+  return taken;
+}
+function pickerHtml(b,taken){
+  const chosen=new Set((b.serials||[]).filter(sn=>!taken.has(sn)));
+  if(devices().filter(d=>!taken.has(d.sn)).length < b.qty)
+    return `<p>Taip ${+b.qty} nombor siri (satu setiap baris):</p><textarea name="snt" rows="6" required>${esc((b.serials||[]).join('\n'))}</textarea>`;
+  return `<p>Pilih ${+b.qty} iPad · <b id="pc">${chosen.size}/${+b.qty} dipilih</b></p><div class="pick">${devices().map((d,i)=>{const why=taken.get(d.sn); return `<label class="${why?'gone':''}"><input type="checkbox" name="sn" value="${esc(d.sn)}" ${why?'disabled':chosen.has(d.sn)?'checked':''}><i class="no">${i+1}</i><span><b>${esc(d.name||d.sn)}</b><small>${esc([d.model,d.sn].filter(Boolean).join(' · '))}${why?' · '+why:''}</small></span></label>`}).join('')}</div>`;
+}
+function picked(b,taken,f){ // the chosen iPads, or null when the choice is not right
+  const sn=f.has('snt')?f.get('snt').split('\n').map(x=>x.trim()).filter(Boolean):f.getAll('sn');
+  const up=sn.map(x=>x.toUpperCase());
+  if(up.length!==b.qty){ toast(`Perlu pilih ${b.qty} iPad`); return null }
+  if(new Set(up).size!==up.length){ toast('Nombor siri berulang'); return null }
+  const used=up.find(x=>taken.has(x)); if(used){ toast(`${used}: ${taken.get(used)}`); return null }
+  const info=up.map(x=>devices().find(d=>d.sn===x)||{});
+  return {serials:up,models:info.map(d=>d.model||''),names:info.map(d=>d.name||'')};
+}
+function countPicked(b){
   $('#df').addEventListener('change',()=>{ const c=$('#pc'); if(!c) return; const n=$('#df').querySelectorAll('[name=sn]:checked').length;
     c.textContent=`${n}/${b.qty} dipilih`; c.style.color=n===b.qty?'#166534':'#b42318' });
 }
+function approve(b){ // also used to set or change the iPads of an approved booking
+  const taken=takenBy(b), first=b.status==='pending';
+  dialog((first?'Luluskan · ':'Pilih iPad · ')+esc(b.id), pickerHtml(b,taken)+
+    `<label style="margin-top:10px">Nota kepada peminjam (tidak wajib)</label><textarea name="n" rows="3" maxlength="500">${esc(b.note)}</textarea>${mailBox}`,
+    f=>{ const ipads=picked(b,taken,f); if(!ipads) return false;
+      return decideAndTell(b,{status:'approved',approvedBy:S.user.email,note:f.get('n').trim(),...ipads},false,'Tempahan iPad diluluskan: '+b.id,f) });
+  countPicked(b);
+}
+function collect(b){
+  const taken=takenBy(b);
+  dialog('Serah iPad · '+esc(b.id),pickerHtml(b,taken),async f=>{
+    const ipads=picked(b,taken,f); if(!ipads) return false;
+    await store.update(b.id,{status:'collected',...ipads,collectedOn:today()});
+  });
+  countPicked(b);
+}
 function giveBack(b){
+  let sure=false; // the first OK only warns; the second one saves
   dialog('Pengesahan pulangan · '+esc(b.id),`
    ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
    <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
-   <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>`,
-   f=>store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:today(),nota:f.get('nota')}},true));
+   <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
+   <div id="warn" role="alert" hidden style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px 12px"><b>⚠️ Sahkan pulangan ${+b.qty} iPad?</b><br>${b.serials&&b.serials.length?`No. siri: ${b.serials.map(esc).join(', ')}<br>`:''}Pastikan iPad sudah diterima dan disemak. Tindakan ini tidak boleh diubah. Tekan <b>Ya, sahkan</b> untuk teruskan.</div>`,
+   async f=>{
+    const ok=$('#df button.pri');
+    if(!sure){
+      sure=true; $('#warn').hidden=false; ok.textContent='Ya, sahkan'; $('#warn').scrollIntoView({block:'nearest'});
+      ok.disabled=true; setTimeout(()=>ok.disabled=false,1200); // a double tap cannot confirm by accident
+      return false;
+    }
+    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:today(),nota:f.get('nota')}},true);
+    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+b.id,b,[['Tarikh dipulangkan',dmy(today())]],thanksText(b.name)).then(sent=>
+      toast(sent==='demo'?'Pulangan disahkan (DEMO: email tidak dihantar)':sent?'Pulangan disahkan dan email terima kasih dihantar':'Pulangan disahkan, tetapi email gagal dihantar'));
+  });
+  $('#df').addEventListener('input',()=>{ if(!sure) return; sure=false; $('#warn').hidden=true; const ok=$('#df button.pri'); ok.textContent='OK'; ok.disabled=false }); // changed something: warn again
+}
+
+/* ---------- the signed form, uploaded by IT ---------- */
+const FORM_MAX = 3*1024*1024;
+const formOk = d => typeof d==='string' && /^data:(image\/jpeg|image\/png|application\/pdf);base64,[A-Za-z0-9+/=]+$/.test(d);
+const readURL = file => new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(new Error('Fail tidak dapat dibaca')); r.readAsDataURL(file) });
+function shrinkPhoto(file){ // phone photos are large: at most 1800 pixels, saved as JPEG
+  return new Promise((ok,no)=>{ const url=URL.createObjectURL(file), i=new Image();
+    i.onload=()=>{ const k=Math.min(1,1800/Math.max(i.width,i.height)), c=document.createElement('canvas'); c.width=Math.round(i.width*k); c.height=Math.round(i.height*k);
+      const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(i,0,0,c.width,c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg',0.8)) };
+    i.onerror=()=>{ URL.revokeObjectURL(url); no(new Error('Gambar tidak dapat dibaca. Guna JPG, PNG atau PDF.')) }; i.src=url });
+}
+function uploadForm(b){
+  dialog('Muat naik borang · '+esc(b.id),`<p>Ambil gambar atau pilih fail borang yang telah <b>ditandatangani</b> (JPG, PNG atau PDF, maksimum 3 MB).</p>
+    <input type="file" name="file" required accept="image/jpeg,image/png,application/pdf">`,
+  async f=>{
+    const file=f.get('file'), pdf=file.type==='application/pdf';
+    if(!pdf && !/^image\/(jpeg|png)$/.test(file.type)){ toast('Guna fail JPG, PNG atau PDF'); return false }
+    if(pdf && file.size>FORM_MAX){ toast('Fail PDF melebihi 3 MB'); return false }
+    const ok=$('#df button.pri'); ok.disabled=true; ok.textContent='Memuat naik…';
+    try{
+      const data=pdf?await readURL(file):await shrinkPhoto(file);
+      if(!formOk(data)) throw new Error('Fail tidak sah');
+      await store.saveForm(b.id,data);
+      await store.update(b.id,{form:{on:today(),by:S.user.email}});
+      render(); toast('Borang dimuat naik');
+    }finally{ ok.disabled=false; ok.textContent='OK' }
+  });
+}
+async function viewForm(b){
+  toast('Sedang dibuka…');
+  const data=await store.loadForm(b.id);
+  if(!formOk(data)) return toast('Borang tidak dapat dibuka');
+  const [head,body]=data.split(','), type=head.slice(5,head.indexOf(';'));
+  const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(body),c=>c.charCodeAt(0))],{type}));
+  const ext={'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'}[type];
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">Borang · ${esc(b.id)}</h3>
+    ${ext==='pdf'?'<p>Fail PDF. Tekan Muat turun untuk membukanya.</p>':`<img src="${data}" alt="Borang bertandatangan" style="max-width:100%;border:1px solid #ddd">`}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><a href="${url}" download="borang-${esc(b.id)}.${ext}">⬇ Muat turun</a><button data-a="closem">${t('close')}</button></div></div></div>`;
 }
 
 /* ---------- print: BTM-02 ---------- */
 function printForm(b){
-  const r=b.ret||{}, rows=[...Array(+b.qty)].map((_,i)=>`<tr><td>${i+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td>${esc((b.serials||[])[i])}</td></tr>`).join('');
+  const r=b.ret||{}, rows=[...Array(+b.qty)].map((_,i)=>`<tr><td>${i+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
   $('#print').innerHTML=`<div class="borang">${head()}
   <div class="fl"><span>NAMA :</span><div>${esc(b.name)}</div></div><div class="fl"><span>JAWATAN :</span><div>${esc(b.jawatan)}</div></div>
   <div class="fl"><span>BAHAGIAN :</span><div>${esc(b.bahagian)}</div></div>
   <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp;&nbsp; ☐ KOMPUTER &nbsp;&nbsp; ☐ PRINTER</div></div>
   <div class="fl"><span>LAIN-LAIN :</span><div>iPad (${+b.qty} unit)</div></div>
-  <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☐ PEMBELIAN &nbsp;&nbsp; ☒ SEWA</div></div>
+  <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☒ PEMBELIAN &nbsp;&nbsp; ☐ SEWA</div></div>
   <div class="fl"><span>TUJUAN :</span><div>${esc(b.purpose)}</div></div>
   <div class="fl"><span>TEMPOH PINJAMAN :</span><div>${dmy(b.from)}, ${b.session==='am'?'Sesi Pagi':'Sesi Petang'} (${esc(b.start)}–${esc(b.end)}) &nbsp; (${esc(b.id)})</div></div>
   <div class="bar grey" style="margin-top:10px">PERALATAN</div><table><tr><th style="width:36px">BIL</th><th>PERALATAN</th><th style="width:42%">NOMBOR SIRI</th></tr>${rows}</table>
@@ -916,12 +1030,11 @@ document.addEventListener('click',async e=>{
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
-    else if(a==='print') printForm(b);
+    else if(a==='print'){ if(S.user.staff||canPrint(b)) printForm(b) }
     else if(a==='csv') csv();
     else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }
     else if(a==='cancel') dialog(t('cancelB'),`<p>${esc(b.id)}?</p>`,()=>store.update(b.id,{status:'cancelled'},true));
-    else if(a==='approve') dialog('Luluskan · '+esc(b.id),`<label>Nota kepada peminjam (tidak wajib)</label><textarea name="n" rows="3" maxlength="500"></textarea>${mailBox}`,
-      f=>decideAndTell(b,{status:'approved',approvedBy:S.user.email,note:f.get('n').trim()},false,'Tempahan iPad diluluskan: '+b.id,f));
+    else if(a==='approve'||a==='assign') approve(b);
     else if(a==='reject') dialog('Tolak / batal tempahan',`<label>Sebab</label><input name="r" required maxlength="200"><label style="margin-top:8px">Nota tambahan (tidak wajib)</label><textarea name="n" rows="3" maxlength="500">${esc(b.note)}</textarea>${mailBox}`,
       f=>decideAndTell(b,{status:'rejected',reason:f.get('r').trim(),note:f.get('n').trim()},true,'Tempahan iPad ditolak',f));
     else if(a==='note') dialog('Nota kepada peminjam · '+esc(b.id),`<textarea name="n" rows="4" maxlength="500">${esc(b.note)}</textarea>${mailBox}`,
@@ -936,6 +1049,8 @@ document.addEventListener('click',async e=>{
       await store.update(b.id,{deleted:null}); toast('Dipulihkan') }
     else if(a==='purge') dialog('Padam kekal',`<p><b>${esc(b.id)}</b><br><b style="color:#b42318">Tindakan ini tidak boleh dibatalkan.</b></p>`,()=>store.purge(b.id));
     else if(a==='collect') collect(b);
+    else if(a==='upform') uploadForm(b);
+    else if(a==='viewform') await viewForm(b);
     else if(a==='return') giveBack(b);
   }catch(err){toast(err.message)}
 });
