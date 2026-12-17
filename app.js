@@ -1005,7 +1005,10 @@ async function viewForm(b){
 
 /* ---------- print: BTM-02 ---------- */
 function printForm(b){
-  const r=b.ret||{}, rows=[...Array(+b.qty)].map((_,i)=>`<tr><td>${i+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
+  // same order and iPad No. as on the booking card
+  const no=i=>devices().findIndex(d=>d.sn===(b.serials||[])[i])+1;
+  const order=[...Array(+b.qty).keys()].sort((x,y)=>(no(x)||999)-(no(y)||999));
+  const r=b.ret||{}, rows=order.map((i,n)=>`<tr><td>${n+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle;font-weight:bold">${no(i)||''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
   $('#print').innerHTML=`<div class="borang">${head()}
   <div class="fl"><span>NAMA :</span><div>${esc(b.name)}</div></div><div class="fl"><span>JAWATAN :</span><div>${esc(b.jawatan)}</div></div>
   <div class="fl"><span>BAHAGIAN :</span><div>${esc(b.bahagian)}</div></div>
@@ -1014,7 +1017,7 @@ function printForm(b){
   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☒ PEMBELIAN &nbsp;&nbsp; ☐ SEWA</div></div>
   <div class="fl"><span>TUJUAN :</span><div>${esc(b.purpose)}</div></div>
   <div class="fl"><span>TEMPOH PINJAMAN :</span><div>${dmy(b.from)}, ${b.session==='day'?'Sepanjang Hari':b.session==='am'?'Sesi Pagi':'Sesi Petang'} (${esc(b.start)}–${esc(b.end)}) &nbsp; (${esc(b.id)})</div></div>
-  <div class="bar grey" style="margin-top:10px">PERALATAN</div><table><tr><th style="width:36px">BIL</th><th>PERALATAN</th><th style="width:42%">NOMBOR SIRI</th></tr>${rows}</table>
+  <div class="bar grey" style="margin-top:10px">PERALATAN</div><table><tr><th style="width:36px">BIL</th><th>PERALATAN</th><th style="width:52px">iPad No.</th><th style="width:30%">NOMBOR SIRI</th></tr>${rows}</table>
   <p style="margin:8px 0 2px">Dengan ini saya</p><div>☒ <b>Bersetuju dan berjanji bahawa</b></div>${agreement}
   <div>☐ <b>Tidak bersetuju</b></div><div class="fl"><span>Ulasan tidak Bersetuju :</span><div></div></div>
   <div style="break-inside:avoid"><table style="margin-top:12px"><tr><th colspan="2">TANDATANGAN PEMINJAM/PENERIMA</th><th colspan="2">TANDATANGAN KETUA BAHAGIAN</th></tr>
