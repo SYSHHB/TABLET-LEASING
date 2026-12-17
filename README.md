@@ -6,7 +6,7 @@ iPad booking system. Website on GitHub Pages, sign-in with Microsoft Entra, data
 
 1. **GitHub:** upload all files and turn on **Settings > Pages** (branch `main`).
 2. **Entra > App registrations > your app > Authentication > Single-page application:** add the exact site address.
-3. **API permissions** (Microsoft Graph, Delegated): `User.Read`, `Sites.ReadWrite.All`, `Mail.Send`, then **Grant admin consent**.
+3. **API permissions** (Microsoft Graph, Delegated): `User.Read`, `Files.ReadWrite.All`, `Mail.Send` (remove `Sites.ReadWrite.All` and `Sites.Manage.All`), then **Grant admin consent**.
 4. **Create the folders:** sign in to the site as `it.helpdesk@syayasan.edu.bn` and click **Buat folder OneDrive**.
 5. Open **Tetapan**, copy the **ID folder** line into `config.js` (replace the `store:` line) and upload `config.js` again.
 6. **Share the folders:** in OneDrive as `it.helpdesk`, open **My files > Ipad SYSHHB** and share each subfolder (**Manage access**):

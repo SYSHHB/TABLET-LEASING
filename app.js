@@ -36,7 +36,7 @@ const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parse = s => new Date(s+'T00:00:00');
-const dmy = s => s ? s.split('-').reverse().join('/') : '';
+const dmy = s => /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : '';
 const mins = s => +s.slice(0,2)*60 + +s.slice(3,5);
 const hm = m => `${pad(m/60|0)}:${pad(m%60)}`;
 const addDays = (s,n) => {const d=parse(s); d.setDate(d.getDate()+n); return ymd(d)};
@@ -182,16 +182,19 @@ function DemoStore(){
 
 /* ---------- storage: Microsoft Entra sign-in + files in a OneDrive folder (Microsoft Graph) ----------
    OneDrive of CFG.store.owner, folder "Ipad SYSHHB":
-     Bookings : b-<ID>.json, one file per booking           (shared with staff: can edit)
-     Control  : settings.json and d-<ID>.json IT decisions  (shared with staff: can view only) */
+     Bookings  : b-<ID>.json, one per booking; personal details encrypted   (all school accounts: can edit)
+     Control   : settings.json, publickey.json                              (all: view; admins: edit)
+     Decisions : d-<ID>.json IT decisions and the locked approved details   (all: view; admins, data entry: edit)
+     Keys      : privatekey.json, to read the personal details              (admins, data entry: view)
+   Each person also keeps a readable copy of their own bookings in their own OneDrive. */
 const ROOT = 'Ipad SYSHHB';
 const FREED = ['rejected','cancelled','returned'];
 function OneDriveStore(){
-  const GRAPH='https://graph.microsoft.com/v1.0', SCOPES=['User.Read','Sites.ReadWrite.All'];
+  const GRAPH='https://graph.microsoft.com/v1.0', SCOPES=['User.Read','Files.ReadWrite.All'];
   const redirectUri = location.origin + location.pathname.replace(/index\.html$/,'');
-  let pca, account, me, ids={...CFG.store}, cb, timer, lastJson='', raw={data:[],control:[]};
+  let pca, account, me, ids={...CFG.store}, cb, timer, lastJson='', raw={data:[],control:[],decisions:[]};
   const cache={};
-  const load = src => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
+  const load = (src,hash) => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.integrity=hash; s.crossOrigin='anonymous'; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
   const pending={}; // parallel requests share one token call
   function token(scopes){
     const k=scopes.join(' ');
@@ -211,8 +214,8 @@ function OneDriveStore(){
     }
   }
   const fail = (status,message) => Object.assign(new Error(message),{status});
-  async function api(url,method='GET',body,what){
-    const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(SCOPES),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  async function api(url,method='GET',body,what,extra){
+    const r=await fetch(url.startsWith('http')?url:GRAPH+url,{method,headers:{Authorization:'Bearer '+await token(SCOPES),...(body?{'Content-Type':'application/json'}:{}),...extra},body:body?JSON.stringify(body):undefined});
     if(!r.ok){
       const j=await r.json().catch(()=>({}));
       if(r.status===403) throw fail(403,`Akses ditolak pada folder ${what||ROOT} untuk ${me.email} (${method==='GET'?'baca':'simpan'}). Minta IT kongsi folder itu.`);
@@ -223,72 +226,193 @@ function OneDriveStore(){
   const isOwner = () => me.email===lc(CFG.store.owner);
   const ready = () => !!(ids.driveId&&ids.dataId&&ids.controlId);
   async function find(){ // the storage owner can look the folders up by name before config.js is filled in
-    if(ready()) return true;
+    if(ready() && (ids.decisionsId&&ids.keysId || !isOwner())) return true;
     if(!isOwner()) return false;
     try{
       const at=n=>api(`/me/drive/root:/${encodeURIComponent(ROOT)}/${n}`);
       const [d,c]=[await at('Bookings'),await at('Control')];
       ids={...ids,driveId:d.parentReference.driveId,dataId:d.id,controlId:c.id};
+      for(const [key,n] of [['decisionsId','Decisions'],['keysId','Keys']])
+        try{ ids[key]=(await at(n)).id }catch(e){ if(e.status!==404) throw e }
       return true;
     }catch(e){ if(e.status===404) return false; throw e }
   }
-  const folder = k => `/drives/${ids.driveId}/items/${k==='data'?ids.dataId:ids.controlId}`;
-  const label = k => k==='data'?'Bookings':'Control';
+  const folder = k => `/drives/${ids.driveId}/items/${ids[k+'Id']}`;
+  const label = k => ({data:'Bookings',control:'Control',decisions:'Decisions',keys:'Keys'})[k];
   async function all(k){ // every file in a folder; unchanged files come from memory
     let url=folder(k)+'/children?$top=200', items=[];
-    while(url){ const j=await api(url,'GET',undefined,label(k)); items=items.concat(j.value); url=j['@odata.nextLink'] }
+    while(url){ const j=await api(url,'GET',undefined,label(k)); items=items.concat(j.value.filter(i=>!(i.size>300000))); url=j['@odata.nextLink'] }
     return (await Promise.all(items.filter(i=>i.name.endsWith('.json')).map(async i=>{
       if(!cache[i.id]||cache[i.id].tag!==i.eTag){
         try{ const r=await fetch(i['@microsoft.graph.downloadUrl']); if(!r.ok) return null; cache[i.id]={tag:i.eTag,data:await r.json()} }catch(e){ return null }
       }
-      return {itemId:i.id, name:i.name.slice(0,-5), data:cache[i.id].data, at:i.createdDateTime,
-              by:lc(i.createdBy&&i.createdBy.user&&i.createdBy.user.email)};
+      return {itemId:i.id, name:i.name.slice(0,-5), data:cache[i.id].data, tag:i.eTag, at:i.createdDateTime,
+              by:lc(i.createdBy&&i.createdBy.user&&i.createdBy.user.email),
+              mod:lc(i.lastModifiedBy&&i.lastModifiedBy.user&&i.lastModifiedBy.user.email)};
     }))).filter(Boolean);
   }
   const put = (k,name,data,onlyNew) => api(`${folder(k)}:/${encodeURIComponent(name)}.json:/content${onlyNew?'?@microsoft.graph.conflictBehavior=fail':''}`,'PUT',data,label(k));
   const del = (k,itemId) => api(`/drives/${ids.driveId}/items/${itemId}`,'DELETE',undefined,label(k));
 
-  function combine(){ // bookings + IT decisions. Status comes from IT's file, except cancelling your own
-    const control=Object.fromEntries(raw.control.map(c=>[c.name,c.data]));
-    const list=raw.data.filter(x=>x.name.startsWith('b-')).map(x=>{
-      const id=x.name.slice(2), d=control['d-'+id]||{}, own=x.by||x.data.email;
-      return {...x.data, id, itemId:x.itemId, at:x.at, email:own, uid:own, ...d,
-              status: x.data.status==='cancelled' ? 'cancelled' : (d.status||'pending')};
+  /* ---- encryption of personal details ---- */
+  const PRIVATE=['name','jawatan','bahagian','purpose','signature'];
+  const RSA={name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'};
+  const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const bin=str=>Uint8Array.from(atob(str),c=>c.charCodeAt(0));
+  let publicKey=null, privateKey=null;
+  const settingsNow=()=>({...CFG.defaults,...((raw.control.find(c=>c.name==='settings')||{}).data||{})});
+  async function seal(obj){
+    const jwk=(raw.control.find(c=>c.name==='publickey')||{}).data;
+    if(!jwk) throw new Error('Sistem belum sedia: Bahagian IT perlu klik "Kongsi folder automatik" dahulu.');
+    const pub=await crypto.subtle.importKey('jwk',jwk,RSA,false,['encrypt']);
+    const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+    return {k:b64(await crypto.subtle.encrypt({name:'RSA-OAEP'},pub,await crypto.subtle.exportKey('raw',key))),iv:b64(iv),d:b64(data)};
+  }
+  async function unseal(box){
+    if(!box||!privateKey) return null;
+    try{
+      const key=await crypto.subtle.importKey('raw',await crypto.subtle.decrypt({name:'RSA-OAEP'},privateKey,bin(box.k)),'AES-GCM',false,['decrypt']);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bin(box.iv)},key,bin(box.d))));
+    }catch(e){ return null }
+  }
+
+  /* ---- reading bookings: nothing from a booking file is trusted ---- */
+  const text=(v,n)=>String(v??'').slice(0,n);
+  const realDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(parse(d))&&ymd(parse(d))===d;
+  function clean(f,settings){ // only the fields a requester may set, each checked
+    const qty=Number(f.qty);
+    if(!f||!realDate(f.from)||!SESS.includes(f.session)||!Number.isInteger(qty)||qty<1||qty>500) return null;
+    return {from:f.from,to:f.from,session:f.session,start:text(settings[f.session+'Start'],5),end:text(settings[f.session+'End'],5),qty};
+  }
+  const personal=p=>({name:text(p.name,80),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
+  const IT_FIELDS=['status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
+  const itFields=d=>{
+    const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
+    if(o.status && !['pending','approved','rejected','collected','returned','cancelled'].includes(o.status)) delete o.status;
+    for(const k of ['serials','models','names']) if(o[k] && !Array.isArray(o[k])) delete o[k];
+    return o;
+  };
+  async function combine(){
+    const settings=settingsNow();
+    const staffMail=e=>OWNERS.includes(e)||people(settings).some(p=>p.email===e&&(p.role==='admin'||p.role==='entry'));
+    const dec={};
+    for(const c of [...raw.control,...raw.decisions]) if(c.name.startsWith('d-')&&c.data) dec[c.name.slice(2)]={...dec[c.name.slice(2)],...c.data};
+    const files=Object.fromEntries(raw.data.filter(x=>x.name.startsWith('b-TABLET-')&&x.data).map(x=>[x.name.slice(2),x]));
+    const list=[];
+    for(const id of new Set([...Object.keys(files),...Object.keys(dec).filter(k=>dec[k].approved)])){
+      try{
+        const x=files[id], d=dec[id]||{}, lock=d.approved;
+        const own=lc(lock?lock.email:(x.by||x.data.email));
+        const src=lock||x.data, core=clean(src,settings); if(!core) continue;
+        const mine=own===me.email;
+        let info = src.sealed ? await unseal(src.sealed) : src;
+        if(!info && mine) info=myCopy[id];
+        const warn=[];
+        if(!lock){ // rules the form enforces, checked again against the server's creation date
+          const made=new Date(x.at); if(!isNaN(made) && (core.from<addDays(ymd(made),2) || noWork(core.from))) warn.push('Melanggar peraturan 2 hari / hari tidak bekerja');
+          if(x.mod && x.mod!==own && !staffMail(x.mod)) warn.push('Fail diubah oleh '+x.mod);
+        }
+        const cancelled = x && x.data.status==='cancelled' && (!x.mod || x.mod===own || staffMail(x.mod));
+        const it=itFields(d), ret=await unseal(it.sealedRet);
+        list.push({...core, ...personal(info||{name:own,purpose:'(disulitkan)'}), id, itemId:x&&x.itemId, tag:x&&x.tag, at:x?x.at:lock.at,
+                   email:own, uid:own, created:ymd(new Date(x?x.at:lock.at)), ...it, ...(ret?{ret}:{}), warn, locked:!!lock,
+                   status: cancelled ? 'cancelled' : (it.status||'pending')});
+      }catch(e){ console.warn('booking',id,e) }
+    }
+    // pending requests beyond the number of iPads do not count: approved first, then by time sent
+    const items={};
+    list.filter(b=>!b.deleted&&!FREED.includes(b.status)).sort((a,b)=>(b.locked-a.locked)||String(a.at).localeCompare(String(b.at))||a.id.localeCompare(b.id)).forEach(b=>{
+      const s=mins(b.start), e=mins(b.end), slot=(items[b.from] ||= {});
+      if(!b.locked && peak(slot,s,e)+b.qty > settings.total){ b.over=true; b.warn.push('Melebihi bilangan iPad'); return }
+      slot[b.id]={s,e,q:b.qty};
     });
-    return {control,list};
+    return {control:Object.fromEntries(raw.control.map(c=>[c.name,c.data])), list};
+  }
+  /* ---- the requester's readable copy, in their own OneDrive ---- */
+  const MINE='Ipad SYSHHB Tempahan Saya';
+  let myCopy={};
+  async function loadMine(){
+    try{
+      const j=await api(`/me/drive/root:/${encodeURIComponent(MINE)}:/children?$top=200`);
+      for(const i of j.value){
+        const id=i.name.slice(2,-5); if(myCopy[id]) continue;
+        const r=await fetch(i['@microsoft.graph.downloadUrl']); if(r.ok) myCopy[id]=await r.json();
+      }
+    }catch(e){ if(e.status!==404) console.warn('my copies',e) }
+  }
+  async function saveMine(id,info){
+    myCopy[id]=info;
+    try{ await api(`/me/drive/root:/${encodeURIComponent(MINE)}/${encodeURIComponent('b-'+id)}.json:/content`,'PUT',info) }catch(e){ console.warn('my copy',e) }
+  }
+  async function loadKey(){ // only admins and data entry are able to read this folder
+    if(privateKey||!ids.keysId) return;
+    try{
+      const k=(await all('keys')).find(x=>x.name==='privatekey');
+      if(k) privateKey=await crypto.subtle.importKey('jwk',k.data,RSA,false,['decrypt']);
+    }catch(e){ if(e.status!==403&&e.status!==404) console.warn('key',e) }
   }
   function daysOf(list){
     const days={};
-    list.filter(b=>!b.deleted&&!FREED.includes(b.status)).forEach(b=>
+    list.filter(b=>!b.deleted&&!b.over&&!FREED.includes(b.status)).forEach(b=>
       segments(b.from,b.to,b.start,b.end).forEach(x=>{ (days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} }));
     return days;
   }
-  async function pull(){ const [data,control]=await Promise.all([all('data'),all('control')]); raw={data,control} }
+  async function pull(){
+    const [data,control,decisions]=await Promise.all([all('data'),all('control'),ids.decisionsId?all('decisions'):[]]);
+    raw={data,control,decisions};
+    await loadMine();
+    const st=settingsNow(); if(isStaff(st,me)) await loadKey();
+  }
+  // Automatic access: opening the organisation links below gives a school account permission to the folders
+  let redeemed=false;
+  async function redeem(){
+    if(redeemed||isOwner()) return;
+    for(const link of [ids.controlLink,ids.decisionsLink,ids.dataLink].filter(Boolean)){
+      const code='u!'+btoa(link).replace(/=+$/,'').replace(/\//g,'_').replace(/\+/g,'-');
+      try{ await api(`/shares/${code}/driveItem`,'GET',undefined,undefined,{Prefer:'redeemSharingLink'}) }
+      catch(e){ console.warn('share link',e); return }   // try again on the next refresh
+    }
+    redeemed=true;
+  }
   async function refresh(){
     if(!cb) return;
     const missing={missing:true,settings:{},days:{},bookings:[]};
     try{
-      if(!await find()) return cb(missing);
+      if(!await find() || (!ids.decisionsId&&!isOwner())) return cb(missing);
+      await redeem();
       await pull();
-      const {control,list}=combine();
+      const {control,list}=await combine();
       const d={settings:{...(control.settings||{})}, days:daysOf(list), bookings:list.filter(b=>isStaff(control.settings,me)||b.email===me.email)};
       const j=JSON.stringify(d);
       if(j!==lastJson){ lastJson=j; cb(d) }
     }catch(e){
       if(e.status===404) cb(missing);
-      else toast(e.message);
+      else { toast(e.message); if(!lastJson) cb({failed:e.message,settings:{},days:{},bookings:[]}) }
     }
   }
-  async function decide(name,patch){
-    raw.control=await all('control');
-    const c=raw.control.find(x=>x.name===name);
-    await put('control',name,{...(c&&c.data),...patch});
+  async function decide(id,patch){
+    if(!ids.decisionsId) throw new Error('Klik Tetapan > Kongsi folder automatik dahulu.');
+    await pull();
+    const old=raw.decisions.find(x=>x.name==='d-'+id)||raw.control.find(x=>x.name==='d-'+id);
+    const next={...(old&&old.data),...patch};
+    if(['approved','collected','rejected'].includes(patch.status) && !next.approved){ // lock what was approved
+      const x=raw.data.find(x=>x.name==='b-'+id);
+      if(x){
+        const d=x.data;
+        next.approved={email:lc(x.by||d.email),from:d.from,session:d.session,qty:d.qty,at:x.at,
+          sealed:d.sealed||await seal(personal(d))};
+      }
+    }
+    if(next.ret){ next.sealedRet=await seal(next.ret); delete next.ret }
+    await put('decisions','d-'+id,next);
   }
   const shrink = src => new Promise(ok=>{ const i=new Image(); i.onload=()=>{ const c=document.createElement('canvas'); c.width=420; c.height=130; c.getContext('2d').drawImage(i,0,0,420,130); ok(c.toDataURL('image/png')) }; i.onerror=()=>ok(''); i.src=src });
 
   return {
     async init(authCb){
-      await load('https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js');
+      await load('https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js','sha256-gfwXqBycgiEx25vzo8tk/zWlCWuOawWe8YskOc6vBY8=');
       pca=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:'https://login.microsoftonline.com/'+CFG.tenantId,redirectUri},cache:{cacheLocation:'localStorage'}});
       await pca.initialize();
       const r=await pca.handleRedirectPromise();
@@ -308,32 +432,43 @@ function OneDriveStore(){
       return ()=>{ cb=null; clearInterval(timer); document.removeEventListener('visibilitychange',vis) };
     },
     async create(b){
+      if(!ids.decisionsId&&!isOwner()) throw new Error('Sistem belum sedia.');
       const [s,e]=[mins(b.start),mins(b.end)];
       const free=list=>S.settings.total-peak((daysOf(list)[b.from]||{}).items,s,e);
       await pull();
-      if(free(combine().list) < b.qty) throw new Error('FULL');
-      const file={...b,signature:await shrink(b.signature)}, base=b.id;
+      if(free((await combine()).list) < b.qty) throw new Error('FULL');
+      const info=personal({...b,signature:await shrink(b.signature)}), base=b.id;
+      const file={from:b.from,session:b.session,qty:b.qty,email:b.email,sealed:await seal(info)};
       let saved;
       for(let n=1; !saved; n++){ // the ID is the file name, so two bookings can never share one
-        b.id=file.id=n===1?base:`${base}-${n}`;
+        b.id=n===1?base:`${base}-${n}`;
         try{ saved=await put('data','b-'+b.id,file,true) }catch(err){ if(err.status!==409||n>50) throw err }
       }
+      await saveMine(b.id,info);
       await pull(); // only count bookings saved before mine, so two people cannot take the last iPad
-      const list=combine().list, mine=list.find(x=>x.id===b.id);
-      const earlier=list.filter(x=>x.id!==b.id && (!mine||x.at<mine.at||(x.at===mine.at&&x.id<b.id)));
-      if(free(earlier) < b.qty){ await del('data',saved.id); throw new Error('FULL') }
+      const mine=(await combine()).list.find(x=>x.id===b.id);
+      if(!mine||mine.over){ await del('data',saved.id); throw new Error('FULL') }
       await refresh();
     },
-    async update(id,patch){
+    async update(id,patch,release,seen){
       // cancelling your own booking is written to your own file; everything else is an IT decision
       const x=patch.status==='cancelled' ? (await all('data')).find(x=>x.name==='b-'+id && (x.by||x.data.email)===me.email) : null;
-      if(x) await put('data',x.name,{...x.data,status:'cancelled'}); else await decide('d-'+id,patch);
+      if(x) await put('data',x.name,{...x.data,status:'cancelled'});
+      else {
+        if(patch.status==='approved'){
+          await pull();
+          const now=(await combine()).list.find(b=>b.id===id);
+          if(!now||now.tag!==seen) throw new Error('Tempahan ini telah berubah. Semak semula sebelum meluluskan.');
+          if(now.over) throw new Error('Tidak boleh lulus: melebihi bilangan iPad.');
+        }
+        await decide(id,patch);
+      }
       await refresh();
     },
     async purge(id){ // admin only: remove every trace
       await pull();
-      for(const x of raw.data.filter(x=>x.name==='b-'+id)) await del('data',x.itemId);
-      for(const x of raw.control.filter(x=>x.name==='d-'+id)) await del('control',x.itemId);
+      for(const k of ['data','control','decisions'])
+        for(const x of raw[k].filter(x=>x.name===(k==='data'?'b-':'d-')+id)) await del(k,x.itemId);
       await refresh();
     },
     async mail(to,subject,html){ // sent from the signed-in person's own mailbox; never redirects the page
@@ -342,9 +477,40 @@ function OneDriveStore(){
         body:JSON.stringify({message:{subject,body:{contentType:'HTML',content:html},toRecipients:to.map(address=>({emailAddress:{address}}))},saveToSentItems:false})});
       return r.ok;
     },
-    async saveSettings(s){ await decide('settings',s); await refresh() },
-    folderLine(){ return ready()?`store: { owner: "${CFG.store.owner}", driveId: "${ids.driveId}", dataId: "${ids.dataId}", controlId: "${ids.controlId}" },`:'' },
+    async saveSettings(s){
+      const old=(await all('control')).find(x=>x.name==='settings');
+      await put('control','settings',{...(old&&old.data),...s}); await refresh();
+    },
+    folderLine(){ return ready()?`store: { owner: "${CFG.store.owner}", driveId: "${ids.driveId}", dataId: "${ids.dataId}", controlId: "${ids.controlId}"${ids.dataLink?`, decisionsId: "${ids.decisionsId}", keysId: "${ids.keysId}", dataLink: "${ids.dataLink}", controlLink: "${ids.controlLink}", decisionsLink: "${ids.decisionsLink}"`:''} },`:'' },
     canSetup(){ return isOwner() },
+    async share(){ // storage owner: folders, key, links for all school accounts, rights for admins and data entry
+      await find();
+      const item=id=>`/drives/${ids.driveId}/items/${id}`;
+      const root=(await api('/me/drive/root:/'+encodeURIComponent(ROOT))).id;
+      for(const [key,name] of [['decisionsId','Decisions'],['keysId','Keys']]) if(!ids[key]){
+        try{ ids[key]=(await api(item(root)+'/children','POST',{name,folder:{},'@microsoft.graph.conflictBehavior':'fail'})).id }
+        catch(e){ if(e.status!==409) throw e; ids[key]=(await api(`/me/drive/root:/${encodeURIComponent(ROOT)}/${name}`)).id }
+      }
+      let priv=(await all('keys')).find(x=>x.name==='privatekey');
+      if(!priv){
+        const pair=await crypto.subtle.generateKey(RSA,true,['encrypt','decrypt']);
+        await put('keys','privatekey',await crypto.subtle.exportKey('jwk',pair.privateKey),true);
+        await put('control','publickey',await crypto.subtle.exportKey('jwk',pair.publicKey));
+      }
+      const link=async (id,type)=>(await api(item(id)+'/createLink','POST',{type,scope:'organization'})).link.webUrl;
+      ids.dataLink=await link(ids.dataId,'edit'); ids.controlLink=await link(ids.controlId,'view'); ids.decisionsLink=await link(ids.decisionsId,'view');
+      const users=people(((await all('control')).find(x=>x.name==='settings')||{}).data);
+      const roles=new Map(users.filter(x=>x.role==='admin'||x.role==='entry').map(x=>[x.email,x.role]));
+      OWNERS.forEach(e=>roles.set(e,'owner')); roles.delete(me.email);
+      const staff=[], failed=[];
+      for(const [email,role] of roles){
+        const rights=[[ids.dataId,'write'],[ids.decisionsId,'write'],[ids.keysId,'read'],[ids.controlId,role==='entry'?'read':'write']];
+        try{ for(const [id,r] of rights) await api(item(id)+'/invite','POST',{recipients:[{email}],roles:[r],requireSignIn:true,sendInvitation:false}); staff.push(email) }
+        catch(e){ console.warn('invite',email,e); failed.push(email) }
+      }
+      lastJson=''; await refresh();
+      return {staff,failed};
+    },
     async setup(){ // storage owner, once: create the folders in their own OneDrive
       const drive=(await api('/me/drive')).id;
       const make=async (parent,name,path)=>{
@@ -403,7 +569,13 @@ function render(){
     ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<div class="mob">${installBtn()}<button data-a="lang">🌐 ${lang==='ms'?'English':'Bahasa Melayu'}</button><button data-a="logout">↩ ${t('out')}</button></div><p>${t('dept')}</p></nav>
    <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
   <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
-  (S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
+  (S.loading?loadingView:S.failed?failView:S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
+}
+function loadingView(m){
+  m.innerHTML=`<div class="loading" role="status"><i class="spin"></i><p>${lang==='ms'?'Memuatkan…':'Loading…'}</p></div>`;
+}
+function failView(m){
+  m.innerHTML=`<div class="card"><p>${lang==='ms'?'Data tidak dapat dimuatkan.':'The data could not be loaded.'}<br><span class="mut">${esc(S.failed)}</span></p><button class="pri" data-a="reload">🔄 ${lang==='ms'?'Cuba semula':'Try again'}</button></div>`;
 }
 function setupView(m){
   m.innerHTML=!DEMO&&store.canSetup()
@@ -568,7 +740,7 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
    <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${!admin&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?`${ipadNos(b.serials)?`<br><b>iPad No. ${ipadNos(b.serials)}</b>`:''}<br><span class="mut">No. siri: ${b.serials.map(esc).join(', ')}</span>`:''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${!admin&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 const ipadNos = sns => sns.map(x=>devices().findIndex(d=>d.sn===x)+1).filter(Boolean).sort((a,b)=>a-b).join(', ');
 const sorted = l => [...l].sort((a,b)=>(b.from+b.start).localeCompare(a.from+a.start));
@@ -600,7 +772,7 @@ function setView(m){
    <p class="mut">Satu iPad setiap baris: <b>Nombor siri, Model, Nama</b></p>
    <textarea name="devices" rows="10" placeholder="DMPXX0001, iPad 10th Gen, IPAD-01&#10;DMPXX0002, iPad 10th Gen, IPAD-02">${esc(deviceText(devices()))}</textarea></details>
    <div><label>Tarikh cuti / ditutup (YYYY-MM-DD, satu setiap baris). Boleh juga klik terus di Kalendar.</label><textarea name="closed" rows="8">${esc(s.closed.join('\n'))}</textarea></div></div>
-   <button class="pri">Simpan</button></form>${DEMO?'':`<div class="card mut">ID folder (salin ke config.js): <code style="word-break:break-all">${esc(store.folderLine())}</code></div>`}`;
+   <button class="pri">Simpan</button></form>${DEMO?'':`${store.canSetup()?`<div class="card"><b>Akses automatik</b><p class="mut">Klik sekali supaya semua akaun @${esc(CFG.emailDomain)} boleh masuk dan menempah, dan Admin / Data Entry boleh mengurus. Klik semula selepas menambah Admin atau Data Entry. Kemudian salin baris di bawah ke config.js.</p><button type="button" class="pri" data-a="share">🔗 Kongsi folder automatik</button></div>`:''}<div class="card mut">ID folder (salin ke config.js): <code style="word-break:break-all">${esc(store.folderLine())}</code></div>`}`;
   const f0=$('#sf'), count=()=>{ const r=parseDevices(f0.devices.value);
     f0.total.readOnly=r.list.length>0; if(r.list.length) f0.total.value=r.list.length;
     $('#dc').textContent = `${r.list.length} iPad`+(r.dup.length?` · nombor siri berulang: ${r.dup.join(', ')}`:''); $('#dc').style.color=r.dup.length?'#b42318':'#166534';
@@ -628,7 +800,7 @@ function usersHtml(){
       <td><button data-a="uedit" data-e="${esc(e)}">✏️ Edit</button> ${owner?'':`<button class="red" data-a="udel" data-e="${esc(e)}">🗑 Padam</button>`}</td></tr>`}).join('');
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Pengguna & penerima email</b><button class="pri" data-a="uedit" data-e="">➕ Tambah pengguna</button></div>
     <div class="tbl"><table><tr><th>Email</th><th>Peranan</th><th>Terima email tempahan</th><th></th></tr>${rows}</table></div>
-    <p class="mut"><b>Admin</b>: semua fungsi. <b>Data Entry</b>: lulus, tolak, nota, serah dan terima iPad. <b>Pengguna biasa</b>: tempah sahaja (boleh dipilih terima email).${DEMO?'':'<br>Admin dan Data Entry juga perlu <b>Can edit</b> pada folder OneDrive <b>Control</b> dan <b>Bookings</b>.'}</p></div>`;
+    <p class="mut"><b>Admin</b>: semua fungsi. <b>Data Entry</b>: lulus, tolak, nota, serah dan terima iPad. <b>Pengguna biasa</b>: tempah sahaja (boleh dipilih terima email).${DEMO?'':'<br>Selepas menambah Admin atau Data Entry, klik <b>Kongsi folder automatik</b> di Tetapan (akaun penyimpan).'}</p></div>`;
 }
 function userDialog(email){
   const owner=OWNERS.includes(email), p=people(S.settings).find(x=>x.email===email)||{role:'entry'};
@@ -648,7 +820,7 @@ function userDialog(email){
 /* ---------- decisions and notes to the requester ---------- */
 const mailBox = `<label style="color:#000;margin-top:10px"><input type="checkbox" name="mail" checked> Hantar email kepada peminjam</label>`;
 async function decideAndTell(b,patch,release,subject,f){
-  await store.update(b.id,patch,release);
+  await store.update(b.id,patch,release,b.tag);
   if(!f.has('mail')) return toast('Disimpan');
   const sent=await sendMail([b.email],subject,b,[...(patch.reason?[['Sebab',patch.reason]]:[]),...(patch.note?[['Nota IT',patch.note]]:[])], patch.status==='approved'?approvedText(b.name):'');
   toast(sent==='demo'?'Disimpan (DEMO: email tidak dihantar)':sent?'Disimpan dan email dihantar':'Disimpan, tetapi email gagal dihantar');
@@ -721,9 +893,11 @@ document.addEventListener('click',async e=>{
   const a=el.dataset.a, b=S.bookings.find(x=>x.id===el.dataset.id);
   try{
     if(a==='lang'){lang=lang==='ms'?'en':'ms'; try{localStorage.setItem('ipad-lang',lang)}catch(_){} render()}
+    else if(a==='reload') location.reload();
     else if(a==='menu') $('#wrap').classList.toggle('open');
     else if(a==='install'){ if(installEvent){ const ev=installEvent; installEvent=null; ev.prompt(); await ev.userChoice; refreshInstall() } else installHelp() }
     else if(a==='login') store.login();
+    else if(a==='share'){ el.disabled=true; try{ const r=await store.share(); render(); toast(`Folder dikongsi.${r.staff.length?' Boleh urus: '+r.staff.join(', ')+'.':''}${r.failed.length?' GAGAL: '+r.failed.join(', ')+'.':''} Sekarang salin baris ID folder ke config.js.`) } finally{ el.disabled=false } }
     else if(a==='setup'){ el.disabled=true; try{ await store.setup(); toast('Folder dibuat. Salin ID folder dari Tetapan, kemudian kongsi folder (README).') } finally{ el.disabled=false } }
     else if(a==='demologin'){ const n=$('#dn').value.trim(), m=$('#de').value.trim().toLowerCase();
       if(!n||!m.endsWith('@'+CFG.emailDomain)) return toast('Isi nama dan email @'+CFG.emailDomain);
@@ -782,16 +956,15 @@ function alertNew(){ // staff: tell them when a new booking arrives while the ap
   }
 }
 
-store.init(u=>{
+Promise.resolve(store.init(u=>{
   if(unwatch){unwatch(); unwatch=null}
-  S.user=u; S.known=null; applyRole(); S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
+  S.user=u; S.loading=!!u; S.failed=''; S.known=null; applyRole(); S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
   render();
   if(u) unwatch=store.watch(d=>{
-    S.missing=!!d.missing; S.settings={...CFG.defaults,...d.settings}; S.days=d.days; S.bookings=d.bookings;
+    S.loading=false; S.failed=d.failed||''; S.missing=!!d.missing; S.settings={...CFG.defaults,...d.settings}; S.days=d.days; S.bookings=d.bookings;
     applyRole(); alertNew();
     if(S.view!=='form' && !(S.view==='set' && $('#sf'))) render();   // never wipe a half-filled form
     else if(S.view==='form') $('#bf') && $('#bf').dispatchEvent(new Event('input'));
   });
-});
-if(S.user===null) render();
+})).catch(e=>{ toast(e.message); render() });   // the loading screen stays until sign-in is checked
 })();
