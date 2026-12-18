@@ -1319,9 +1319,9 @@ document.addEventListener('click',async e=>{
     else if(a==='range'){ const x=$('#r1').value, y=$('#r2').value;
       if(!x||!y||y<x||x<today()||y>addDays(x,365)) return toast('Pilih julat tarikh yang betul');
       await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
-    else if(a==='start'){ S.session=el.dataset.s; gate() }
+    else if(a==='start'){ S.session=el.dataset.s; S.pre={d:S.sel,s:el.dataset.s}; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
-    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:(S.pre&&S.pre.d)||S.sel||'',to:'',session:(S.pre&&S.pre.s)||S.session||'',qty:'',purpose:''}; S.pre=null; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearr'){ const c=$('#'+el.dataset.c); c.getContext('2d').clearRect(0,0,c.width,c.height); delete c.dataset.d }
     else if(a==='clearsig2'){const c=$('#sig2'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed2=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
