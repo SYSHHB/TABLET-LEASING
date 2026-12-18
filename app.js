@@ -924,7 +924,7 @@ function usersHtml(){
 function userDialog(email){
   const owner=OWNERS.includes(email), p=people(S.settings).find(x=>x.email===email)||{role:'entry'};
   dialog(email?'Edit pengguna':'Tambah pengguna',`
-    <p><label>Email sekolah</label><input type="email" name="email" required value="${esc(email)}" ${email?'readonly':''} placeholder="nama@${CFG.emailDomain}"></p>
+    <p><label>Email sekolah</label><input type="email" name="email" required list="emailhints" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(email)}" ${email?'readonly':''} placeholder="nama@${CFG.emailDomain}"><datalist id="emailhints"></datalist></p>
     ${owner?'<p class="mut">Owner (ditetapkan dalam config.js).</p>':`<p><label>Peranan</label><select name="role">${['admin','entry','user'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${ROLE[r]}</option>`).join('')}</select></p>`}
     <label style="color:#000"><input type="checkbox" name="notify" ${email&&notifyOn(S.settings,email)?'checked':''}> Terima email apabila ada tempahan baharu</label>`,
   async f=>{
@@ -934,6 +934,16 @@ function userDialog(email){
     const users=people(S.settings).filter(x=>x.email!==e).concat({email:e,role:OWNERS.includes(e)?'owner':f.get('role'),notify:f.has('notify')});
     await store.saveSettings({...S.settings,users}); render(); toast('Disimpan');
   });
+  // suggest emails while typing: type "mahmoud" and @domain is offered, known school emails are listed too
+  const inp=$('#df [name=email]'), dl=$('#emailhints'); if(!inp||inp.readOnly) return;
+  const known=[...new Set([...people(S.settings).map(x=>x.email),...OWNERS,...S.bookings.map(b=>lc(b.email))])].filter(e=>e&&e.endsWith('@'+CFG.emailDomain));
+  const hint=()=>{ const v=lc(inp.value.trim()), local=v.split('@')[0];
+    const opts=new Set(); if(local&&!v.includes('@')) opts.add(local+'@'+CFG.emailDomain);
+    known.filter(e=>local&&e.startsWith(v)&&e!==v).slice(0,6).forEach(e=>opts.add(e));
+    dl.innerHTML=[...opts].map(o=>`<option value="${esc(o)}"></option>`).join('') };
+  inp.addEventListener('input',hint);
+  inp.addEventListener('blur',()=>{ const v=inp.value.trim(); if(v&&!v.includes('@')) inp.value=lc(v)+'@'+CFG.emailDomain });
+  inp.focus();
 }
 
 /* ---------- decisions and notes to the requester ---------- */
