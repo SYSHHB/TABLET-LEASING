@@ -317,7 +317,7 @@ function OneDriveStore(){
     return {from:f.from,to:f.from,session:f.session,start,end,qty};
   }
   const personal=p=>({name:text(p.name,80),phone:text(p.phone,20),dept:text(p.dept,30),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
-  const IT_FIELDS=['form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
+  const IT_FIELDS=['reminded','form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
   const itFields=d=>{
     const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
     if(o.status && !['pending','approved','rejected','collected','returned','cancelled'].includes(o.status)) delete o.status;
@@ -647,7 +647,7 @@ function render(){
   if((S.view==='set'&&!S.user.admin)||(S.view==='admin'&&!S.user.staff)) S.view='cal';
   const waiting=S.user.staff?S.bookings.filter(b=>b.status==='pending'&&!b.deleted).length:0;
   const item=x=>`<button data-a="view" data-v="${x[0]}" class="${S.view===x[0]||(x[0]==='cal'&&S.view==='form')?'on':''}"><span>${x[1]}</span>${x[2]}${x[0]==='admin'&&waiting?`<em class="count">${waiting}</em>`:''}</button>`;
-  const main=[['cal','📅',t('cal')],['mine','🧾',t('mine')],['rules','📋',t('rules')]], adm=S.user.staff?[['admin','🛠',t('admin')],...(S.user.admin?[['set','⚙️',t('set')]]:[])]:[];
+  const main=[['cal','📅',t('cal')],['mine','🧾',t('mine')],['rules','📋',t('rules')]], adm=S.user.staff?[['admin','🛠',t('admin')+(overdue().length?' ⏰'+overdue().length:'')],...(S.user.admin?[['set','⚙️',t('set')]]:[])]:[];
   const here=[...main,...adm].find(x=>x[0]===S.view);
   const links=(CFG.links||[]).filter(l=>/^https:\/\//.test(l[1])).map(l=>`<a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a>`).join('');
   app.innerHTML=`<header><button class="burger" data-a="menu" aria-label="Menu">☰</button><img src="${CREST}" alt="">
@@ -853,7 +853,7 @@ function cardOf(b,admin){
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
     if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
-  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>
+  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>${admin&&b.status==='pending'&&b.at&&waitedH(b)>=remindHours()?`<div style="color:#b45309;font-weight:700;margin-top:4px">⏰ ${lang==='ms'?'Menunggu keputusan':'Waiting'} ${esc(waitedText(b))}</div>`:''}
    <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
    ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
@@ -923,6 +923,7 @@ function adminView(m){
   const bin=S.bookings.filter(b=>b.deleted);
   const l=sorted(S.filter==='deleted'?bin:S.bookings.filter(b=>!b.deleted&&(!F||F.includes(b.status))));
   m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua'],['report','📊 Laporan'],...(S.user.admin?[['deleted',`🗑 Dipadam (${bin.length})`],['users','👥 Pengguna']]:[])].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button>${'Notification' in window&&Notification.permission==='default'?'<button data-a="askn">🔔 Hidupkan notifikasi</button>':''}</div>
+   ${S.filter==='report'||S.filter==='users'||S.filter==='deleted'||!overdue().length?'':`<div class="card" style="border:2px solid #d97706;background:#fff7e6"><b>⏰ ${overdue().length} ${lang==='ms'?'tempahan menunggu keputusan lebih '+remindHours()+' jam':'bookings waiting more than '+remindHours()+' hours'}</b><br><span class="mut">${lang==='ms'?'Sila luluskan atau tolak. Peringatan juga dihantar melalui email kepada penerima.':'Please approve or reject. A reminder email is also sent to the recipients.'}</span></div>`}
    ${S.filter==='users'?usersHtml():S.filter==='report'?reportHtml():l.map(b=>cardOf(b,true)).join('')||`<div class="card mut">${t('none')}</div>`}`;
 }
 function setView(m){
@@ -930,6 +931,7 @@ function setView(m){
   const s=S.settings, names=['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'];
   m.innerHTML=`<h2>${t('set')}</h2><form id="sf" class="card"><div class="grid2">
    <div><label>Jumlah iPad</label><input type="number" name="total" min="0" required value="${+s.total}" ${devices().length?'readonly':''}></div>
+   <div><label>Peringatan kepada IT jika belum dilulus/ditolak (jam)</label><input type="number" name="remindHours" min="1" max="168" required value="${+s.remindHours||24}"></div>
    <div><label>Hari bekerja minimum sebelum penggunaan</label><input type="number" name="leadDays" min="0" max="14" required value="${+s.leadDays}"></div>
    ${[['amStart','Sesi Pagi: mula'],['amEnd','Sesi Pagi: tamat'],['pmStart','Sesi Petang: mula'],['pmEnd','Sesi Petang: tamat']].map(x=>`<div><label>${x[1]}</label><input type="time" name="${x[0]}" required value="${esc(s[x[0]])}"></div>`).join('')}</div>
    <p><label>Hari tidak beroperasi</label>${names.map((n,i)=>`<span style="margin-right:12px"><input type="checkbox" name="off" value="${i}" ${NOWORK.includes(i)?'checked disabled':s.offDays.includes(i)?'checked':''}> ${n}</span>`).join('')}</p>
@@ -953,7 +955,7 @@ function setView(m){
   $('#csvf').onchange=async e=>{ const file=e.target.files[0]; if(!file) return;
     const txt=(await file.text()).replace(/^\uFEFF/,''); f0.devices.value=[f0.devices.value.trim(),txt.trim()].filter(Boolean).join('\n'); e.target.value=''; count() };
   f0.onsubmit=async e=>{ e.preventDefault(); const f=new FormData(e.target), lines=k=>f.get(k).split('\n').map(x=>x.trim()).filter(Boolean);
-    const n={...S.settings,total:+f.get('total'),leadDays:+f.get('leadDays'),amStart:f.get('amStart'),amEnd:f.get('amEnd'),pmStart:f.get('pmStart'),pmEnd:f.get('pmEnd'),offDays:[...new Set([...NOWORK,...f.getAll('off').map(Number)])],devices:parseDevices(f.get('devices')).list,closed:lines('closed')};
+    const n={...S.settings,total:+f.get('total'),leadDays:+f.get('leadDays'),remindHours:Math.min(168,Math.max(1,+f.get('remindHours')||24)),amStart:f.get('amStart'),amEnd:f.get('amEnd'),pmStart:f.get('pmStart'),pmEnd:f.get('pmEnd'),offDays:[...new Set([...NOWORK,...f.getAll('off').map(Number)])],devices:parseDevices(f.get('devices')).list,closed:lines('closed')};
     const dup=parseDevices(f.get('devices')).dup; if(dup.length) return toast('Nombor siri berulang: '+dup.join(', '));
     if(n.devices.length) n.total=n.devices.length;
     if(n.amEnd<=n.amStart||n.pmEnd<=n.pmStart||n.pmStart<n.amEnd||n.offDays.length>6) return toast('Semak masa dan hari operasi');
@@ -1305,8 +1307,32 @@ document.addEventListener('click',async e=>{
   }catch(err){toast(err.message)}
 });
 
+/* ---------- reminders: bookings that wait too long for approve / reject ---------- */
+const remindHours = () => Math.min(168,Math.max(1,+S.settings.remindHours||24));
+const waitedH = b => (Date.now()-new Date(b.at))/36e5;
+const overdue = () => S.bookings.filter(b=>b.status==='pending'&&!b.deleted&&b.at&&waitedH(b)>=remindHours()).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+const waitedText = b => { const h=Math.floor(waitedH(b)); return h>=48?`${Math.floor(h/24)} ${lang==='ms'?'hari':'days'}`:`${h} ${lang==='ms'?'jam':'hours'}` };
+async function remindStaff(){ // runs for staff while the app is open; one digest email per booking per interval
+  if(!S.user||!S.user.staff||S.reminding||DEMO) return;
+  const due=overdue().filter(b=>!b.reminded||(Date.now()-new Date(b.reminded))/36e5>=remindHours());
+  if(!due.length) return;
+  S.reminding=true;
+  try{
+    const stamp0=new Date().toISOString(), claimed=[];
+    for(const b of due){ try{ await store.update(b.id,{reminded:stamp0},false,b.tag); claimed.push(b) }catch(e){ console.warn('remind claim',e) } }
+    if(!claimed.length) return;
+    const to=recipients(S.settings); if(!to.length) return;
+    const rows=claimed.map(b=>`<tr><td>${esc(shown(b.id))}</td><td>${esc(b.name)}</td><td>${esc(when(b))}</td><td>${+b.qty} iPad</td><td>${esc(waitedText(b))}</td></tr>`).join('');
+    const html=`<p>Assalamualaikum dan Salam Sejahtera,</p><p>Peringatan: <b>${claimed.length}</b> tempahan iPad masih <b>menunggu keputusan</b> (lulus atau tolak) melebihi ${remindHours()} jam. Sila semak dan ambil tindakan di sistem iPad SYSHHB.</p>
+<table cellpadding="5" border="1" style="border-collapse:collapse"><tr><th>ID</th><th>Peminjam</th><th>Tarikh pinjam</th><th>Bilangan</th><th>Menunggu</th></tr>${rows}</table>
+<p><a href="${esc(appUrl())}">Buka iPad SYSHHB</a></p><p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
+<hr><p><i>Reminder: ${claimed.length} iPad booking(s) have been waiting more than ${remindHours()} hours for approval or rejection. Please review them in the iPad SYSHHB system.</i></p>`;
+    await store.mail(to,`Peringatan: ${claimed.length} tempahan iPad menunggu kelulusan`,html);
+  }catch(e){ console.warn('remind',e) } finally{ S.reminding=false }
+}
 function alertNew(){ // staff: tell them when a new booking arrives while the app is open
   if(!S.user.staff){ S.known=null; return }
+  remindStaff();
   const wait=S.bookings.filter(b=>b.status==='pending'&&!b.deleted);
   const fresh=S.known ? wait.filter(b=>!S.known.has(b.id)&&b.email!==S.user.email) : [];
   if(!S.known && wait.length) toast(`🔔 ${wait.length} tempahan menunggu kelulusan`);
