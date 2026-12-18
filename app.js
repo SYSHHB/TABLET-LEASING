@@ -854,7 +854,7 @@ function cardOf(b,admin){
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
-    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
+    if(b.status==='approved') actions+=(b.from===today()?btn('collect','📤 Serah iPad','pri'):`<button disabled title="Hanya pada ${dmy(b.from)}" style="opacity:.5">📤 Serah iPad</button><span class="mut" style="flex-basis:100%">🔒 Serah iPad hanya pada ${dmy(b.from)}</span>`)+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
     if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'');
     actions+=btn('note','📝 Nota');
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
@@ -1345,7 +1345,7 @@ document.addEventListener('click',async e=>{
       if(['pending','approved'].includes(b.status) && freeRange(S.days,b.from,b.to,b.start,b.end)<b.qty) return toast('Tidak boleh pulihkan: unit iPad untuk sesi ini sudah penuh.');
       await store.update(b.id,{deleted:null}); toast('Dipulihkan') }
     else if(a==='purge') dialog('Padam kekal',`<p><b>${esc(shown(b.id))}</b><br><b style="color:#b42318">Tindakan ini tidak boleh dibatalkan.</b></p>`,()=>store.purge(b.id));
-    else if(a==='collect') collect(b);
+    else if(a==='collect'){ if(b.from!==today()) return toast('Serah iPad hanya boleh pada '+dmy(b.from)); collect(b) }
     else if(a==='upform') uploadForm(b);
     else if(a==='viewform') await viewForm(b);
     else if(a==='return') giveBack(b);
