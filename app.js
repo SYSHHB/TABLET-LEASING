@@ -7,10 +7,10 @@ const CREST = (window.ASSETS||{}).crest || 'crest.png', JAWI = (window.ASSETS||{
 
 /* ---------- language ---------- */
 const T = {
- ms:{title:'Tablet SYSHHB',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
+ ms:{title:'iPad SYSHHB',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
      from:'Tarikh penggunaan',to:'Tarikh pemulangan',start:'Masa mula',end:'Masa pulang',qty:'Berapa unit iPad',purpose:'Tujuan penggunaan',name:'NAMA',job:'JAWATAN',div:'BAHAGIAN',avail:'unit tersedia untuk masa ini',submit:'Hantar tempahan',sent:'Tempahan dihantar. Menunggu kelulusan Bahagian IT.',none:'Tiada rekod.',print:'Cetak borang',cancelB:'Batalkan',sign:'Tandatangan peminjam (lukis dalam kotak)',clear:'Padam tandatangan',
      pending:'Menunggu',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan',collected:'Sedang dipinjam',returned:'Dipulangkan',late:'Lewat pulang'},
- en:{title:'Tablet SYSHHB',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
+ en:{title:'iPad SYSHHB',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
      from:'Date of use',to:'Return date',start:'Start time',end:'Return time',qty:'How many iPads',purpose:'What is it for',name:'NAME',job:'POSITION',div:'DEPARTMENT',avail:'units available for this time',submit:'Submit booking',sent:'Booking sent. Waiting for IT approval.',none:'No records.',print:'Print form',cancelB:'Cancel booking',sign:'Borrower signature (draw in the box)',clear:'Clear signature',
      pending:'Pending',approved:'Approved',rejected:'Rejected',cancelled:'Cancelled',collected:'On loan',returned:'Returned',late:'Overdue'}
 };
@@ -96,28 +96,28 @@ const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>${esc(name)},</p>
 <p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>.</p>
 <p>Untuk tindakan selanjutnya, sila:</p>
-<ol><li>Buka sistem <b>Tablet SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
+<ol><li>Buka sistem <b>iPad SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
 <li>Klik <b>Cetak borang</b> dan cetak Borang Penyerahan (BTM-02).</li>
 <li>Dapatkan <b>tandatangan Ketua Bahagian</b> pada borang tersebut.</li>
 <li>Serahkan borang yang telah ditandatangani kepada <b>Bahagian Teknologi Maklumat (IT)</b>.</li></ol>
 <p>Butiran tempahan adalah seperti di bawah. Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. Please open the <b>Tablet SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, get your <b>Head of Department's signature</b> on the printed form, and submit it to the <b>IT Department</b> for further action. Thank you.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. Please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, get your <b>Head of Department's signature</b> on the printed form, and submit it to the <b>IT Department</b> for further action. Thank you.</i></p>`;
 // wording of the thank-you email after the iPads are returned
 const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>${esc(name)},</p>
 <p>Terima kasih. Pulangan iPad anda telah <b>diterima dan disahkan</b> oleh Bahagian Teknologi Maklumat.</p>
 <p>Kami menghargai kerjasama anda dalam menjaga peralatan sekolah serta memulangkannya untuk kegunaan warga sekolah yang lain.</p>
-<p>Untuk peminjaman seterusnya, sila buat tempahan melalui sistem <b>Tablet SYSHHB</b> sekurang-kurangnya <b>${leadDays()} hari bekerja</b> sebelum tarikh penggunaan. Tempahan hanya diterima melalui sistem ini.</p>
+<p>Untuk peminjaman seterusnya, sila buat tempahan melalui sistem <b>iPad SYSHHB</b> sekurang-kurangnya <b>${leadDays()} hari bekerja</b> sebelum tarikh penggunaan. Tempahan hanya diterima melalui sistem ini.</p>
 <p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>Tablet SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>iPad SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
 async function sendMail(to,subject,b,extra,intro){
   if(!to.length) return true;
   const rows=[['ID',shown(b.id)],['Nama',b.name],...(b.phone?[['No. telefon',b.phone]]:[]),['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
-  const html=`<h3>${esc(subject)}</h3>${intro||''}<table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka Tablet SYSHHB</a></p>`;
+  const html=`<h3>${esc(subject)}</h3>${intro||''}<table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka iPad SYSHHB</a></p>`;
   try{ return await store.mail(to,subject,html) }catch(e){ console.warn('mail',e); return false }
 }
 
@@ -593,7 +593,7 @@ function installHelp(){
          :['Open this page in <b>Safari</b>.','Tap the <b>Share</b> button (box with an up arrow).','Choose <b>Add to Home Screen</b>, then <b>Add</b>.'])
     : (ms?['Buka laman ini dalam <b>Chrome</b>.','Tekan menu <b>⋮</b>.','Pilih <b>Install app</b> atau <b>Add to Home screen</b>.']
          :['Open this page in <b>Chrome</b>.','Tap the <b>⋮</b> menu.','Choose <b>Install app</b> or <b>Add to Home screen</b>.']);
-  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">${ms?'Pasang Tablet SYSHHB':'Install Tablet SYSHHB'}</h3><ol class="steps">${steps.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row" style="justify-content:flex-end"><button data-a="closem">${t('close')}</button></div></div></div>`;
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">${ms?'Pasang iPad SYSHHB':'Install iPad SYSHHB'}</h3><ol class="steps">${steps.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row" style="justify-content:flex-end"><button data-a="closem">${t('close')}</button></div></div></div>`;
 }
 const refreshInstall = () => { if(!$('#bf') && !$('#sf')) render() };   // never wipe a half-filled form
 window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvent=e; refreshInstall() });
@@ -1141,7 +1141,7 @@ async function formPdf(b){
 }
 async function shareWhatsApp(b){
   const name=`Borang-${shown(b.id)}.pdf`, pdf=await formPdf(b), file=new File([pdf],name,{type:'application/pdf'});
-  const msg=`Salam ${b.name},\nBerikut borang penyerahan iPad (${shown(b.id)}) untuk ${dmy(b.from)}. Sila cetak, tandatangan dan serahkan kepada Bahagian IT.\n- Tablet SYSHHB`;
+  const msg=`Salam ${b.name},\nBerikut borang penyerahan iPad (${shown(b.id)}) untuk ${dmy(b.from)}. Sila cetak, tandatangan dan serahkan kepada Bahagian IT.\n- iPad SYSHHB`;
   if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file],text:msg,title:name}); return }catch(e){ if(e&&e.name==='AbortError') return } }
   // computer: save the PDF, then open WhatsApp so it can be attached
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'})); a.download=name; a.click();
