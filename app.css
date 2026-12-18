@@ -265,3 +265,10 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #print.pm .fl{grid-template-columns:165px 1fr;gap:6px;margin-top:5px}
 #print.pm .bhead .crest{height:72px}
 #print.pm .borang td,#print.pm .borang th{padding:2px 6px}
+
+.howto{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.howto>div{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #d9e6dc;border-radius:12px;padding:10px}
+.howto b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;display:flex;align-items:center;justify-content:center}
+.howto span{font-size:14px;line-height:1.35;color:#475467}.howto strong{color:#1f2937}
+.howtip{margin:6px 0 10px}
+@media(max-width:520px){.howto>div{padding:8px;gap:8px}.howto b{width:24px;height:24px;font-size:13px}.howto span{font-size:12.5px}}
