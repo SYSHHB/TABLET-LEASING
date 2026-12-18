@@ -112,7 +112,7 @@ const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>Tablet SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
 async function sendMail(to,subject,b,extra,intro){
   if(!to.length) return true;
-  const rows=[['ID',b.id],['Nama',b.name],['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
+  const rows=[['ID',b.id],['Nama',b.name],...(b.phone?[['No. telefon',b.phone]]:[]),['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
   const html=`<h3>${esc(subject)}</h3>${intro||''}<table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka Tablet SYSHHB</a></p>`;
   try{ return await store.mail(to,subject,html) }catch(e){ console.warn('mail',e); return false }
 }
@@ -158,19 +158,28 @@ const freeIn = (days,d,s,e) => Math.max(0, S.settings.total - peak((days[d]||{})
 const liveDays = (days,gone) => Object.fromEntries(Object.entries(days).map(([d,v])=>[d,{items:Object.fromEntries(Object.entries(v.items||{}).filter(([id])=>!gone(id)))}]));
 const freeRange = (days,f,to,a,b) => Math.min(...segments(f,to,a,b).map(x=>freeIn(days,x.d,x.s,x.e)));
 
+/* ---------- profile: full name, phone, department, confirmed once ---------- */
+const DEPTS=[['guru-menengah','Guru Menengah','Secondary teacher'],['guru-rendah','Guru Rendah','Primary teacher'],['guru-taska','Guru Taska','Taska teacher'],['bukan-pengajar','Staf Bukan Pengajar','Non-teaching staff']];
+const deptName = k => { const d=DEPTS.find(x=>x[0]===k); return d?(lang==='ms'?d[1]:d[2]):(k||''); };
+const phoneOk = v => /^\+?\d{7,15}$/.test(String(v).replace(/[\s-]/g,''));
+const profileOk = p => !!p && String(p.name||'').trim().length>=3 && phoneOk(p.phone) && DEPTS.some(d=>d[0]===p.dept) && p.confirmed===true;
+const profileKey = e => 'ipad-profile-'+e;
+const localProfile = e => { try{ const p=JSON.parse(localStorage.getItem(profileKey(e))); return profileOk(p)?p:null }catch(_){ return null } };
+
 /* ---------- storage: demo (this browser) ---------- */
 function DemoStore(){
-  let mem = {settings:{...CFG.defaults}, days:{}, bookings:{}, user:null}, cb, authCb;
+  let mem = {settings:{...CFG.defaults}, days:{}, bookings:{}, profiles:{}, user:null}, cb, authCb;
   try{ mem = JSON.parse(localStorage.getItem('ipad-demo')) || mem }catch(e){}
   const save=()=>{ try{localStorage.setItem('ipad-demo',JSON.stringify(mem))}catch(e){} };
   const days=()=>liveDays(mem.days,id=>mem.bookings[id]&&mem.bookings[id].deleted);
-  const emit=()=>{ if(!mem.user||!cb) return; cb({settings:mem.settings, days:days(),
+  const emit=()=>{ if(!mem.user||!cb) return; cb({settings:mem.settings, days:days(), profile:(mem.profiles||{})[mem.user.email]||localProfile(mem.user.email),
       bookings:Object.values(mem.bookings).filter(b=>isStaff(mem.settings,mem.user)||b.uid===mem.user.uid)}) };
   return {
     init(a){authCb=a; a(mem.user)},
     login(u){mem.user=u; save(); authCb(u)},
     logout(){mem.user=null; save(); authCb(null)},
     watch(f){cb=f; emit(); return ()=>{cb=null}},
+    async saveProfile(p){ (mem.profiles ||= {})[mem.user.email]=p; save(); emit() },
     async create(b){
       if(freeRange(days(),b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
       b.id=uniqueId(b.id,Object.keys(mem.bookings));
@@ -300,7 +309,7 @@ function OneDriveStore(){
     const [start,end]=span(f.session,settings).map(v=>text(v,5));
     return {from:f.from,to:f.from,session:f.session,start,end,qty};
   }
-  const personal=p=>({name:text(p.name,80),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
+  const personal=p=>({name:text(p.name,80),phone:text(p.phone,20),dept:text(p.dept,30),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
   const IT_FIELDS=['form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
   const itFields=d=>{
     const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
@@ -346,15 +355,22 @@ function OneDriveStore(){
   }
   /* ---- the requester's readable copy, in their own OneDrive ---- */
   const MINE='Ipad SYSHHB Tempahan Saya';
-  let myCopy={};
+  let myCopy={}, profile=null;
   async function loadMine(){
     try{
       const j=await api(`/me/drive/root:/${encodeURIComponent(MINE)}:/children?$top=200`);
       for(const i of j.value){
+        if(i.name==='profile.json'){ if(!profile){ const r=await fetch(i['@microsoft.graph.downloadUrl']); if(r.ok){ const p=await r.json(); if(profileOk(p)) profile=p } } continue }
+        if(!i.name.startsWith('b-')) continue;
         const id=i.name.slice(2,-5); if(myCopy[id]) continue;
         const r=await fetch(i['@microsoft.graph.downloadUrl']); if(r.ok) myCopy[id]=await r.json();
       }
     }catch(e){ if(e.status!==404) console.warn('my copies',e) }
+  }
+  async function saveProfile(p){ // kept in the person's own OneDrive and in this browser
+    profile=p; try{ localStorage.setItem(profileKey(me.email),JSON.stringify(p)) }catch(_){}
+    try{ await api(`/me/drive/root:/${encodeURIComponent(MINE)}/profile.json:/content`,'PUT',p) }catch(e){ console.warn('profile',e) }
+    lastJson='-'; await refresh(); // not empty: the loading meter is only for the first load
   }
   async function saveMine(id,info){
     myCopy[id]=info;
@@ -401,7 +417,7 @@ function OneDriveStore(){
       await pull();
       meterTo(92);
       const {control,list}=await combine();
-      const d={settings:{...(control.settings||{})}, days:daysOf(list), bookings:list.filter(b=>isStaff(control.settings,me)||b.email===me.email)};
+      const d={settings:{...(control.settings||{})}, days:daysOf(list), bookings:list.filter(b=>isStaff(control.settings,me)||b.email===me.email), profile:profile||localProfile(me.email)};
       const j=JSON.stringify(d);
       if(j!==lastJson){
         if(!lastJson){ meterTo(100); await new Promise(r=>setTimeout(r,700)); if(!cb) return } // let the meter reach 100%
@@ -484,6 +500,7 @@ function OneDriveStore(){
       }
       await refresh();
     },
+    saveProfile,
     async saveForm(id,data){ // encrypted: only admins and data entry can open it
       if(!ids.decisionsId) throw new Error('Klik Tetapan > Kongsi folder automatik dahulu.');
       await pull(); // needs the public key
@@ -580,10 +597,46 @@ window.addEventListener('appinstalled',()=>{ installEvent=null; refreshInstall()
 if('serviceWorker' in navigator && location.protocol!=='file:' && window.parent===window) navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------- screens ---------- */
+function profileScreen(app){
+  const p=S.profile||{}, ms=lang==='ms', editing=!!S.profile;
+  app.innerHTML=`<div class="login card profile"><div class="lhead"><img src="${CREST}" alt=""></div>
+   <h2>${ms?'Lengkapkan maklumat anda':'Complete your details'}</h2>
+   <p class="mut">${ms?'Isi dan sahkan sebelum meneruskan. Maklumat ini digunakan untuk tempahan iPad anda.':'Fill in and confirm before you continue. These details are used for your iPad bookings.'}</p>
+   <form id="pf" novalidate style="text-align:left">
+    <label>${ms?'Nama penuh':'Full name'}</label><input name="name" maxlength="80" autocomplete="name" value="${esc(p.name||S.user.name)}">
+    <label style="margin-top:10px">${ms?'No. telefon':'Phone number'}</label><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="+673 xxx xxxx" value="${esc(p.phone||'')}">
+    <label style="margin-top:10px">${ms?'Jabatan':'Department'}</label><select name="dept"><option value="">-- ${ms?'Pilih':'Choose'} --</option>${DEPTS.map(d=>`<option value="${d[0]}" ${p.dept===d[0]?'selected':''}>${ms?d[1]:d[2]}</option>`).join('')}</select>
+    <p class="mut" style="margin:10px 0 0">Email: <b>${esc(S.user.email)}</b></p>
+    <label class="okrow" id="okrow"><input type="checkbox" name="ok"> <span>${ms?'Saya mengesahkan maklumat di atas adalah betul.':'I confirm that the details above are correct.'}</span></label>
+    <button class="pri" type="submit" style="width:100%;margin-top:12px">${ms?'Sahkan dan teruskan':'Confirm and continue'}</button>
+    ${editing?`<button type="button" data-a="cancelprofile" style="width:100%;margin-top:8px">${t('close')}</button>`:`<button type="button" data-a="logout" style="width:100%;margin-top:8px">↩ ${t('out')}</button>`}
+   </form><p><button type="button" data-a="lang">${ms?'English':'Bahasa Melayu'}</button></p></div>`;
+  const f=$('#pf'), paint=()=>{ // yellow = still to fill in
+    const v=n=>f.elements[n].value.trim();
+    f.elements.name.classList.toggle('need',v('name').length<3);
+    f.elements.phone.classList.toggle('need',!phoneOk(v('phone')));
+    f.elements.dept.classList.toggle('need',!v('dept'));
+    $('#okrow').classList.toggle('need',!f.elements.ok.checked) };
+  f.addEventListener('input',paint); f.addEventListener('change',paint); paint();
+  f.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const v=n=>f.elements[n].value.trim(), bad=[];
+    if(v('name').length<3) bad.push(ms?'Nama penuh':'Full name');
+    if(!phoneOk(v('phone'))) bad.push(ms?'No. telefon (7 hingga 15 nombor)':'Phone number (7 to 15 digits)');
+    if(!v('dept')) bad.push(ms?'Jabatan':'Department');
+    if(!f.elements.ok.checked) bad.push(ms?'Tanda pengesahan':'Confirmation tick');
+    if(bad.length) return toast((ms?'Sila isi: ':'Please complete: ')+bad.join(', '));
+    const btn=f.querySelector('.pri'); btn.disabled=true;
+    try{ const q={name:v('name'),phone:v('phone'),dept:v('dept'),confirmed:true,on:today()};
+      await store.saveProfile(q); S.profile=q; S.editProfile=false; S.view='cal'; render(); scrollTo(0,0) }
+    catch(err){ toast(err.message); btn.disabled=false }
+  });
+}
 function render(){
   const app=$('#app');
   if(!S.user) return loginScreen(app);
   applyRole();
+  if(!S.loading&&!S.failed&&!S.missing&&(!S.profile||S.editProfile)) return profileScreen(app); // confirm your details first
   if((S.view==='set'&&!S.user.admin)||(S.view==='admin'&&!S.user.staff)) S.view='cal';
   const waiting=S.user.staff?S.bookings.filter(b=>b.status==='pending'&&!b.deleted).length:0;
   const item=x=>`<button data-a="view" data-v="${x[0]}" class="${S.view===x[0]||(x[0]==='cal'&&S.view==='form')?'on':''}"><span>${x[1]}</span>${x[2]}${x[0]==='admin'&&waiting?`<em class="count">${waiting}</em>`:''}</button>`;
@@ -592,11 +645,11 @@ function render(){
   const links=(CFG.links||[]).filter(l=>/^https:\/\//.test(l[1])).map(l=>`<a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a>`).join('');
   app.innerHTML=`<header><button class="burger" data-a="menu" aria-label="Menu">☰</button><img src="${CREST}" alt="">
    <b>${t('title')}<small>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</small></b>
-   <span class="who">${esc(S.user.name)}${S.user.staff?` <em>${ROLE[S.user.role]}</em>`:''}</span>
+   <span class="who" data-a="profile" title="${lang==='ms'?'Ubah maklumat saya':'Edit my details'}" style="cursor:pointer">${esc(S.user.name)}${S.user.staff?` <em>${ROLE[S.user.role]}</em>`:''}</span>
    ${installBtn('desk')}<button class="desk" data-a="lang">${lang==='ms'?'EN':'BM'}</button><button class="desk" data-a="logout">${t('out')}</button></header>
   ${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
   <div class="wrap" id="wrap"><div class="shade" data-a="menu"></div>
-   <nav><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
+   <nav><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span><button data-a="profile" style="margin-top:8px">✏️ ${lang==='ms'?'Ubah maklumat saya':'Edit my details'}</button></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
     ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<div class="mob">${installBtn()}<button data-a="lang">🌐 ${lang==='ms'?'English':'Bahasa Melayu'}</button><button data-a="logout">↩ ${t('out')}</button></div><p>${t('dept')}</p></nav>
    <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
   <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
@@ -756,7 +809,7 @@ function formView(m){
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
-    const b={id:newId(S.user.email),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
+    const b={id:newId(S.user.email),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
       qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
     $('#sb').disabled=busy=true;
     try{ await store.create(b); S.view='mine'; render(); toast(t('sent'));
@@ -798,7 +851,7 @@ function cardOf(b,admin){
     if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(b.id)} · ${+b.qty} × iPad</b>${badge(b)}</div>
-   <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
+   <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
    ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 // each iPad with its number, lowest first
@@ -1030,7 +1083,7 @@ function printForm(b){
   Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
 }
 function csv(){
-  const h=['id','status','reason','note','name','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
+  const h=['id','status','reason','note','name','phone','dept','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
   const cell=v=>{v=String(Array.isArray(v)?v.join(' '):v??''); if(/^[=+\-@\t\r]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'};
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+[h.join(','),...S.bookings.filter(b=>!b.deleted).map(b=>h.map(k=>cell(b[k])).join(','))].join('\r\n')],{type:'text/csv'}));
   a.download='rekod-peminjaman-ipad.csv'; a.click();
@@ -1052,6 +1105,8 @@ document.addEventListener('click',async e=>{
       if(!n||!m.endsWith('@'+CFG.emailDomain)) return toast('Isi nama dan email @'+CFG.emailDomain);
       store.login({uid:m,email:m,name:n,owner:$('#da').checked}) }
     else if(a==='logout') store.logout();
+    else if(a==='profile'){ S.editProfile=true; render(); scrollTo(0,0) }
+    else if(a==='cancelprofile'){ S.editProfile=false; render() }
     else if(a==='view'){S.view=el.dataset.v; S.edit=false; render()}
     else if(a==='filter'){S.filter=el.dataset.v; render()}
     else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
@@ -1063,7 +1118,7 @@ document.addEventListener('click',async e=>{
       await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
-    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='print'){ if(S.user.staff||canPrint(b)) printForm(b) }
     else if(a==='csv') csv();
@@ -1112,12 +1167,12 @@ $('#app').innerHTML=`<div class="loading splash" role="status">${meterHtml()}</d
 Promise.resolve(store.init(u=>{
   if(unwatch){unwatch(); unwatch=null}
   meterReset(); if(u) meterTo(35);
-  S.user=u; S.loading=!!u; S.failed=''; S.known=null; applyRole(); S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
+  S.user=u; S.profile=null; S.editProfile=false; S.loading=!!u; S.failed=''; S.known=null; applyRole(); S.edit=false; S.view='cal'; S.sel=null; S.bookings=[]; $('#modal').innerHTML=''; $('#print').innerHTML='';
   render();
   if(u) unwatch=store.watch(d=>{
-    S.loading=false; S.failed=d.failed||''; S.missing=!!d.missing; S.settings={...CFG.defaults,...d.settings}; S.days=d.days; S.bookings=d.bookings;
+    S.loading=false; S.failed=d.failed||''; S.missing=!!d.missing; S.settings={...CFG.defaults,...d.settings}; S.days=d.days; S.bookings=d.bookings; S.profile=d.profile||null;
     applyRole(); alertNew();
-    if(S.view!=='form' && !(S.view==='set' && $('#sf'))) render();   // never wipe a half-filled form
+    if(S.view!=='form' && !(S.view==='set' && $('#sf')) && !$('#pf')) render();   // never wipe a half-filled form
     else if(S.view==='form') $('#bf') && $('#bf').dispatchEvent(new Event('input'));
   });
 })).catch(e=>{ toast(e.message); render() });   // the loading screen stays until sign-in is checked

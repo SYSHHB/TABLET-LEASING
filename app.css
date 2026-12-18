@@ -242,3 +242,9 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .meter .mbar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--g2),var(--bright),var(--yellow))}
 @keyframes beat{50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.meter .face img{animation:none}}
+
+/* profile page */
+.profile select,.profile input{width:100%;box-sizing:border-box}
+.profile .need{background:#fff7a8!important;border:2px solid #d97706!important;border-radius:8px}
+.profile .okrow{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:#1d2433;font-size:14px;cursor:pointer}
+.profile .okrow input{width:22px;height:22px;flex:none}
