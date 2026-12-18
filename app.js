@@ -663,8 +663,7 @@ function meterReset(){ meter.shown=0; meter.goal=12 }
 function meterHtml(){
   const ms=lang==='ms';
   return `<div class="meter" id="meter" role="progressbar" aria-label="${ms?'Memuatkan':'Loading'}" aria-valuemin="0" aria-valuemax="100">
-    <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div>
-    <div class="mbar"><i id="mfill"></i></div></div>`;
+    <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div></div>`;
 }
 function meterPaint(){
   if(!$('#meter')){ clearInterval(meter.timer); meter.timer=null; return }
@@ -672,7 +671,7 @@ function meterPaint(){
   meter.shown=Math.min(cap, meter.shown + (meter.shown<meter.goal ? Math.max(1,(meter.goal-meter.shown)/6) : 0.15));
   const n=Math.floor(meter.shown);
   $('#meter').setAttribute('aria-valuenow',n); $('#mpct').textContent=n+'%';
-  $('#mdial').style.setProperty('--p',n); $('#mfill').style.width=n+'%';
+  $('#mdial').style.setProperty('--p',n);
 }
 function meterRun(){ meterPaint(); if(!meter.timer && $('#meter')) meter.timer=setInterval(meterPaint,60) }
 function loadingView(m){ m.innerHTML=meterHtml(); meterRun() }
