@@ -44,6 +44,8 @@ const today = () => ymd(new Date());
 // Booking ID: IPAD-DDMMYYYY-borrower-name, then -2, -3 ... for more bookings by the same person that day
 // (older bookings keep their TABLET-... IDs)
 // older bookings keep their TABLET- file names, but are shown with the IPAD- prefix everywhere
+const stamp = iso => { const d=new Date(iso); if(isNaN(d)) return ''; const z=n=>String(n).padStart(2,'0'); return `${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}` };
+const localNow = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16) };
 const shown = id => String(id).replace(/^TABLET-/,'IPAD-');
 const slug = n => String(n||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
 const newId = (email,name) => `IPAD-${today().split('-').reverse().join('')}-${slug(name)||slug(email.split('@')[0])||'user'}`;
@@ -186,7 +188,7 @@ function DemoStore(){
     async saveProfile(p){ (mem.profiles ||= {})[mem.user.email]=p; save(); emit() },
     async create(b){
       if(freeRange(days(),b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
-      b.id=uniqueId(b.id,Object.keys(mem.bookings));
+      b.id=uniqueId(b.id,Object.keys(mem.bookings)); b.at=b.at||new Date().toISOString();
       segments(b.from,b.to,b.start,b.end).forEach(x=>{ (mem.days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} });
       mem.bookings[b.id]=b; save(); emit();
     },
@@ -851,7 +853,7 @@ function cardOf(b,admin){
     if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>
-   <p>${esc(when(b))}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
+   <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
    ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 // each iPad with its number, lowest first
@@ -1010,6 +1012,7 @@ function giveBack(b){
   dialog('Pengesahan pulangan · '+esc(shown(b.id)),`
    ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
    <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
+   <p><label>Tarikh dan masa dipulangkan</label><input type="datetime-local" name="when" required value="${localNow()}" max="${localNow()}"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
    <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
    <div id="warn" role="alert" hidden style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px 12px"><b>⚠️ Sahkan pulangan ${+b.qty} iPad?</b><br>${b.serials&&b.serials.length?ipadTable(b.serials):''}Pastikan iPad sudah diterima dan disemak. Tindakan ini tidak boleh diubah. Tekan <b>Ya, sahkan</b> untuk teruskan.</div>`,
@@ -1020,8 +1023,9 @@ function giveBack(b){
       ok.disabled=true; setTimeout(()=>ok.disabled=false,1200); // a double tap cannot confirm by accident
       return false;
     }
-    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:today(),nota:f.get('nota')}},true);
-    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dipulangkan',dmy(today())]],thanksText(b.name)).then(sent=>
+    const wh=String(f.get('when')||localNow()); if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wh)){ toast('Sila isi tarikh dan masa'); return false }
+    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota')}},true);
+    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name)).then(sent=>
       toast(sent==='demo'?'Pulangan disahkan (DEMO: email tidak dihantar)':sent?'Pulangan disahkan dan email terima kasih dihantar':'Pulangan disahkan, tetapi email gagal dihantar'));
   });
   $('#df').addEventListener('input',()=>{ if(!sure) return; sure=false; $('#warn').hidden=true; const ok=$('#df button.pri'); ok.textContent='OK'; ok.disabled=false }); // changed something: warn again
@@ -1182,7 +1186,7 @@ function printForm(b){
    <tr><td style="width:70px">TARIKH :</td><td>${dmy(b.created)}</td><td style="width:70px">TARIKH :</td><td></td></tr></table>
   <div class="bar grey" style="margin-top:12px">PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN</div>
   <table><tr><td style="width:50%;text-align:center">BAHAGIAN TEKNOLOGI MAKLUMAT</td><td style="text-align:center">PENGAKUAN PEMINJAM/PENERIMA</td></tr></table>
-  <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',r.it,r.by],['TARIKH',dmy(r.date),dmy(r.date)],['TANDATANGAN','','']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[1])}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[2])}</div></div>`).join('')}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',r.it,r.by],['TARIKH',dmy(r.date)+(r.time?' '+r.time:''),dmy(r.date)+(r.time?' '+r.time:'')],['TANDATANGAN','','']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[1])}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[2])}</div></div>`).join('')}</div>
   <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div></div>`;
   Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
 }
