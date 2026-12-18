@@ -41,14 +41,16 @@ const mins = s => +s.slice(0,2)*60 + +s.slice(3,5);
 const hm = m => `${pad(m/60|0)}:${pad(m%60)}`;
 const addDays = (s,n) => {const d=parse(s); d.setDate(d.getDate()+n); return ymd(d)};
 const today = () => ymd(new Date());
-// Booking ID: IPAD-DDMMYYYY-borrower-name, then -2, -3 ... for more bookings by the same person that day
 // (older bookings keep their TABLET-... IDs)
 // older bookings keep their TABLET- file names, but are shown with the IPAD- prefix everywhere
 const stamp = iso => { const d=new Date(iso); if(isNaN(d)) return ''; const z=n=>String(n).padStart(2,'0'); return `${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}` };
 const localNow = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16) };
 const shown = id => String(id).replace(/^TABLET-/,'IPAD-');
 const slug = n => String(n||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
-const newId = (email,name) => `IPAD-${today().split('-').reverse().join('')}-${slug(name)||slug(email.split('@')[0])||'user'}`;
+// Booking ID: IPAD-01-18122026 (running number, then the booking date). The number is the next free one.
+const idNo = ids => Math.max(0,...ids.map(i=>{ const m=/^IPAD-(\d+)-\d{8}$/.exec(shown(i)); return m?+m[1]:0 }))+1;
+const mkId = n => `IPAD-${String(n).padStart(2,'0')}-${today().split('-').reverse().join('')}`;
+const newId = () => 'IPAD-NEW';
 const uniqueId = (id,taken) => { const used=new Set(taken); let x=id, n=2; while(used.has(x)) x=`${id}-${n++}`; return x };
 const toast = m => {const e=$('#toast'); e.textContent=m; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',3800)};
 const sigOk = s => typeof s==='string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
@@ -188,7 +190,7 @@ function DemoStore(){
     async saveProfile(p){ (mem.profiles ||= {})[mem.user.email]=p; save(); emit() },
     async create(b){
       if(freeRange(days(),b.from,b.to,b.start,b.end) < b.qty) throw new Error('FULL');
-      b.id=uniqueId(b.id,Object.keys(mem.bookings)); b.at=b.at||new Date().toISOString();
+      b.id=mkId(idNo(Object.keys(mem.bookings))); b.at=b.at||new Date().toISOString();
       segments(b.from,b.to,b.start,b.end).forEach(x=>{ (mem.days[x.d] ||= {items:{}}).items[b.id]={s:x.s,e:x.e,q:b.qty} });
       mem.bookings[b.id]=b; save(); emit();
     },
@@ -478,11 +480,12 @@ function OneDriveStore(){
       const free=list=>S.settings.total-peak((daysOf(list)[b.from]||{}).items,s,e);
       await pull();
       if(free((await combine()).list) < b.qty) throw new Error('FULL');
-      const info=personal({...b,signature:await shrink(b.signature),signature2:await shrink(b.signature2)}), base=b.id;
+      const info=personal({...b,signature:await shrink(b.signature),signature2:await shrink(b.signature2)});
+      let no=idNo((await combine()).list.map(x=>x.id));
       const file={from:b.from,session:b.session,qty:b.qty,email:b.email,sealed:await seal(info)};
       let saved;
-      for(let n=1; !saved; n++){ // the ID is the file name, so two bookings can never share one
-        b.id=n===1?base:`${base}-${n}`;
+      for(let n=0; !saved; n++,no++){ // the ID is the file name, so two bookings can never share one
+        b.id=mkId(no);
         try{ saved=await put('data','b-'+b.id,file,true) }catch(err){ if(err.status!==409||n>50) throw err }
       }
       await saveMine(b.id,info);
@@ -813,7 +816,7 @@ function formView(m){
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
-    const b={id:newId(S.user.email,draft.name),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
+    const b={id:newId(),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
       qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),signature2:$('#sig2').toDataURL('image/png'),created:today()};
     const ms=lang==='ms';
     dialog(ms?'Sahkan tempahan':'Confirm booking',`<p>${ms?'Sila semak maklumat sebelum menghantar:':'Please check the details before you submit:'}</p>
