@@ -1,6 +1,6 @@
 // Always fetch the newest files; the saved copy is used only when there is no internet.
 // Microsoft sign-in and booking data are on other domains and are never saved here.
-const CACHE = 'ipad-syshhb-v8';
+const CACHE = 'ipad-syshhb-v9';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'config.js', 'crest.png', 'jawi.png', 'icon.png', 'manifest.webmanifest', 'app-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

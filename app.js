@@ -1154,14 +1154,14 @@ async function pdfJpeg(src,blue){
   x.globalCompositeOperation='destination-over'; x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
   return {w:c.width,h:c.height,bin:atob(c.toDataURL('image/jpeg',.9).split(',')[1])};
 }
-async function formPdf(b){
-  const W=595,H=842,M=40,CW=W-2*M, pages=[], imgs=[];
+async function formPdfK(b,k,PM=34){ // k = how much the page is scaled up, so the form fills the A4 sheet
+  const W=595/k,H=842/k,M=PM/k,CW=W-2*M, pages=[], imgs=[];
   const mc=document.createElement('canvas').getContext('2d');
   const tw=(t,z,bd)=>{ mc.font=`${bd?'bold ':''}${z}px Helvetica,Arial,sans-serif`; return mc.measureText(t).width*1.04 };
   const pe=t=>String(t??'').replace(/[^\x20-\x7e\u00a0-\u00ff]/g,'?').replace(/[\\()]/g,m=>'\\'+m);
   let cs, y;
   const add=()=>{ cs=[]; pages.push(cs); y=H-M };
-  const need=h=>{ if(y-h<26) add() };
+  const need=h=>{ if(y-h<M) add() };
   const text=(t,x,yy,z=10,bd=false,col=0)=>cs.push(`${col} g BT /F${bd?2:1} ${z} Tf ${x.toFixed(1)} ${yy.toFixed(1)} Td (${pe(t)}) Tj ET 0 g`);
   const ctext=(t,x,w,yy,z=9,bd=false,col=0)=>text(t,x+(w-tw(t,z,bd))/2,yy,z,bd,col);
   const fill=(x,yy,w,h,g)=>cs.push(`${g} g ${x} ${yy} ${w} ${h} re f 0 g`);
@@ -1225,14 +1225,19 @@ async function formPdf(b){
   obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const xo=imgs.map((_,i)=>`/Im${i} ${imgBase+i} 0 R`).join(' ');
-  pages.forEach((c,i)=>{ const st=c.join('\n');
-    obj(5+2*i,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${6+2*i} 0 R >>`);
+  pages.forEach((c,i)=>{ const st=`q ${k} 0 0 ${k} 0 0 cm\n`+c.join('\n')+'\nQ';
+    obj(5+2*i,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${6+2*i} 0 R >>`);
     obj(6+2*i,`<< /Length ${st.length} >>\nstream\n${st}\nendstream`) });
   imgs.forEach((im,i)=>obj(imgBase+i,`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bin.length} >>\nstream\n${im.bin}\nendstream`));
   const total=imgBase+imgs.length, xr=len;
   out(`xref\n0 ${total}\n0000000000 65535 f \n`+offs.slice(1,total).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
   const str=parts.join(''), u=new Uint8Array(str.length); for(let i=0;i<str.length;i++) u[i]=str.charCodeAt(i)&255;
-  return u;
+  return {u,used:(pages.length-1)*(H-2*M)+(H-M-y)+(pages.length>1?0:0),avail:H-2*M};
+}
+// first lay the form out at normal size, then scale it so it fills one A4 page with even margins
+async function formPdf(b){
+  const t=await formPdfK(b,1), k=Math.max(.6,Math.min(1.22,t.avail/(t.used+4)));
+  return (await formPdfK(b,k)).u;
 }
 async function shareWhatsApp(b){
   const name=`Borang-${shown(b.id)}.pdf`, pdf=await formPdf(b), file=new File([pdf],name,{type:'application/pdf'});
