@@ -113,15 +113,16 @@ const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>Terima kasih. Pulangan iPad anda telah <b>diterima dan disahkan</b> oleh Bahagian Teknologi Maklumat.</p>
 <p>Kami menghargai kerjasama anda dalam menjaga peralatan sekolah serta memulangkannya untuk kegunaan warga sekolah yang lain.</p>
 <p>Untuk peminjaman seterusnya, sila buat tempahan melalui sistem <b>iPad SYSHHB</b> sekurang-kurangnya <b>${leadDays()} hari bekerja</b> sebelum tarikh penggunaan. Tempahan hanya diterima melalui sistem ini.</p>
+<p>Salinan <b>borang penyerahan yang telah lengkap</b> dilampirkan bersama emel ini untuk rujukan anda.</p>
 <p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>iPad SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
-async function sendMail(to,subject,b,extra,intro){
+<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>iPad SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.<br>A copy of your completed handover form is attached for your reference.</i></p>`;
+async function sendMail(to,subject,b,extra,intro,attach){
   if(!to.length) return true;
   const rows=[['ID',shown(b.id)],['Nama',b.name],...(b.phone?[['No. telefon',b.phone]]:[]),['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
   const html=`<h3>${esc(subject)}</h3>${intro||''}<table cellpadding="4">${rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table><p><a href="${esc(appUrl())}">Buka iPad SYSHHB</a></p>`;
-  try{ return await store.mail(to,subject,html) }catch(e){ console.warn('mail',e); return false }
+  try{ return await store.mail(to,subject,html,attach) }catch(e){ console.warn('mail',e); return false }
 }
 
 /* ---------- availability ---------- */
@@ -526,10 +527,10 @@ function OneDriveStore(){
         for(const x of raw[k].filter(x=>x.name===(k==='data'?'b-':'d-')+id)) await del(k,x.itemId);
       await refresh();
     },
-    async mail(to,subject,html){ // sent from the signed-in person's own mailbox; never redirects the page
+    async mail(to,subject,html,attach){ // sent from the signed-in person's own mailbox; never redirects the page
       const t=(await pca.acquireTokenSilent({scopes:['Mail.Send'],account})).accessToken;
       const r=await fetch(GRAPH+'/me/sendMail',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},
-        body:JSON.stringify({message:{subject,body:{contentType:'HTML',content:html},toRecipients:to.map(address=>({emailAddress:{address}}))},saveToSentItems:false})});
+        body:JSON.stringify({message:{subject,body:{contentType:'HTML',content:html},toRecipients:to.map(address=>({emailAddress:{address}})),...(attach&&attach.length?{attachments:attach.map(a=>({'@odata.type':'#microsoft.graph.fileAttachment',name:a.name,contentType:a.type,contentBytes:a.data}))}:{})},saveToSentItems:false})});
       return r.ok;
     },
     async saveSettings(s){
@@ -1084,9 +1085,10 @@ function giveBack(b){
   let sure=false; // the first OK only warns; the second one saves
   dialog('Pengesahan pulangan · '+esc(shown(b.id)),`
    ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
-   <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
-   <div class="sigs"><div><p style="margin:6px 0 4px">Tandatangan IT (penerima) <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig">${t('clear')}</button></div>
-   <div><p style="margin:6px 0 4px">Tandatangan pemulang (pilihan)</p><canvas class="sig" id="rsig2" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig2">${t('clear')}</button></div></div>
+   <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p>
+   <p style="margin:0 0 4px">Tandatangan IT (penerima) <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig">${t('clear')}</button>
+   <p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
+   <p style="margin:0 0 4px">Tandatangan peminjam / pemulang <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig2" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig2">${t('clear')}</button>
    <p><label>Tarikh dan masa dipulangkan</label><input type="datetime-local" name="when" required value="${localNow()}" max="${localNow()}"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
    <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
@@ -1095,15 +1097,17 @@ function giveBack(b){
     const ok=$('#df button.pri');
     if(!sure){
       if($('#rsig').dataset.d!=='1'){ toast('Sila tandatangan di ruang Tandatangan IT'); $('#rsig').scrollIntoView({block:'center'}); return false }
+      if($('#rsig2').dataset.d!=='1'){ toast('Sila minta peminjam / pemulang tandatangan'); $('#rsig2').scrollIntoView({block:'center'}); return false }
       sure=true; $('#warn').hidden=false; ok.textContent='Ya, sahkan'; $('#warn').scrollIntoView({block:'nearest'});
       ok.disabled=true; setTimeout(()=>ok.disabled=false,1200); // a double tap cannot confirm by accident
       return false;
     }
     const wh=String(f.get('when')||localNow()); if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wh)){ toast('Sila isi tarikh dan masa'); return false }
-    const retObj={it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').dataset.d==='1'?$('#rsig2').toDataURL('image/png'):''};
+    const retObj={it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').toDataURL('image/png')};
     setTimeout(()=>returnedPopup({...b,status:'returned',ret:retObj}),60);
-    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').dataset.d==='1'?$('#rsig2').toDataURL('image/png'):''}},true);
-    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name)).then(sent=>
+    await store.update(b.id,{status:'returned',ret:retObj},true);
+    let attach=null; try{ const pdf=await formPdf({...b,status:'returned',ret:retObj}); let bin=''; for(let i=0;i<pdf.length;i+=8192) bin+=String.fromCharCode(...pdf.subarray(i,i+8192)); attach=[{name:`Borang-${shown(b.id)}.pdf`,type:'application/pdf',data:btoa(bin)}] }catch(e){ console.warn('pdf attach',e) }
+    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name),attach).then(sent=>
       toast(sent==='demo'?'Pulangan disahkan (DEMO: email tidak dihantar)':sent?'Pulangan disahkan dan email terima kasih dihantar':'Pulangan disahkan, tetapi email gagal dihantar'));
   });
   [$('#rsig'),$('#rsig2')].forEach(inkPad);
