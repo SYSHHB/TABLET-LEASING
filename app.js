@@ -1098,10 +1098,12 @@ async function formPdf(b){
   need(22); text('JENIS PERKHIDMATAN :',M,y-11,10); tick('PEMBELIAN',BX,true); tick('SEWA',BX+95,false); y-=26;
   field('TUJUAN',b.purpose); field('TEMPOH PINJAMAN',`${dmy(b.from)}, ${sess} (${b.start}-${b.end})`); field('ID TEMPAHAN',b.id);
   y-=4; bar('PERALATAN',.5,17);
-  const cols=[[M,34,'BIL'],[M+34,CW-34-60-170,'PERALATAN'],[M+CW-230,60,'iPad No.'],[M+CW-170,170,'NOMBOR SIRI']];
+  const cols=[[M,30,'BIL'],[M+30,CW-30-50-120,'PERALATAN'],[M+CW-170,50,'iPad No.'],[M+CW-120,120,'NOMBOR SIRI']];
   need(40); cols.forEach(c=>{ fill(c[0],y-18,c[1],18,.85); box(c[0],y-18,c[1],18); ctext(c[2],c[0],c[1],y-12,9) }); y-=18;
-  order.forEach((i,n)=>{ need(20); const row=[String(n+1),((b.models||[])[i]||'iPad')+((b.names||[])[i]?` (${b.names[i]})`:''),String(no(i)||''),(b.serials||[])[i]||''];
-    cols.forEach((c,k)=>{ box(c[0],y-18,c[1],18); if(k===1) text(row[k],c[0]+5,y-12,9); else ctext(row[k],c[0],c[1],y-12,k===3?10:9,k===2) }); y-=18 });
+  order.forEach((i,n)=>{ const row=[String(n+1),((b.models||[])[i]||'iPad')+((b.names||[])[i]?` (${b.names[i]})`:''),String(no(i)||''),(b.serials||[])[i]||''];
+    const ls=wrap(row[1],cols[1][1]-12,9), h=Math.max(20,ls.length*11+9); need(h+2);
+    cols.forEach((c,k)=>{ box(c[0],y-h,c[1],h); const mid=y-h/2-3;
+      if(k===1) ls.forEach((l,j)=>text(l,c[0]+6,y-(h-ls.length*11)/2-8.5-11*j,9)); else ctext(row[k],c[0],c[1],mid,k===3?10:9,k===2) }); y-=h });
   y-=14; need(70); text('Dengan ini saya',M,y-8,8.5); y-=12;
   box(M,y-10,8,8); text('X',M+1.2,y-9,8,true); text('Bersetuju dan berjanji bahawa',M+13,y-9,8.5,true); y-=14;
   ['I.','II.','III.'].forEach((r,i)=>{ const t=['Akan menjaga peralatan dengan baik dan mengunakan untuk tujuan pejabat sahaja.','Akan bertangungjawab diatas sebarang kerosakan dan kehilangan disebabkan kecuaian diri sendiri.','Akan menyerahkan semula peralatan tersebut pada tarikh yang telah dipersetujui atau dikehendaki berbuat demikian pada bila-bila masa.'][i];
