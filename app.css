@@ -254,3 +254,7 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .meter .face{text-align:center}
 
 .sigimg{filter:invert(15%) sepia(100%) saturate(5000%) hue-rotate(222deg) brightness(.95)}
+
+.sigs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.sigs{grid-template-columns:1fr}}
+.mini td{padding:3px 10px 3px 0;vertical-align:top}

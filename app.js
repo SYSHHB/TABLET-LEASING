@@ -316,7 +316,7 @@ function OneDriveStore(){
     const [start,end]=span(f.session,settings).map(v=>text(v,5));
     return {from:f.from,to:f.from,session:f.session,start,end,qty};
   }
-  const personal=p=>({name:text(p.name,80),phone:text(p.phone,20),dept:text(p.dept,30),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:''});
+  const personal=p=>({name:text(p.name,80),phone:text(p.phone,20),dept:text(p.dept,30),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:'',signature2:sigOk(p.signature2)?p.signature2:''});
   const IT_FIELDS=['reminded','form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
   const itFields=d=>{
     const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
@@ -479,7 +479,7 @@ function OneDriveStore(){
       const free=list=>S.settings.total-peak((daysOf(list)[b.from]||{}).items,s,e);
       await pull();
       if(free((await combine()).list) < b.qty) throw new Error('FULL');
-      const info=personal({...b,signature:await shrink(b.signature)}), base=b.id;
+      const info=personal({...b,signature:await shrink(b.signature),signature2:await shrink(b.signature2)}), base=b.id;
       const file={from:b.from,session:b.session,qty:b.qty,email:b.email,sealed:await seal(info)};
       let saved;
       for(let n=1; !saved; n++){ // the ID is the file name, so two bookings can never share one
@@ -754,7 +754,7 @@ const head = () => `<div class="bhead"><div style="font-size:17px;line-height:1.
   <div><span class="bcode">BTM-02 V.2</span><br><img class="jawi" src="${JAWI}" alt=""></div></div>
   <div class="bar" style="margin-top:12px">BAHAGIAN TEKNOLOGI MAKLUMAT</div><div class="bar grey">BORANG PENYERAHAN PERALATAN TEKNOLOGI MAKLUMAT</div>`;
 const agreement = `<ol><li>Akan menjaga peralatan dengan baik dan mengunakan untuk tujuan pejabat sahaja.</li><li>Akan bertangungjawab diatas sebarang kerosakan dan kehilangan disebabkan kecuaian diri sendiri.</li><li>Akan menyerahkan semula peralatan tersebut pada tarikh yang telah dipersetujui atau dikehendaki berbuat demikian pada bila-bila masa.</li></ol>`;
-let draft={}, signed=false, busy=false;
+let draft={}, signed=false, signed2=false, busy=false;
 function formView(m){
   const d=draft;
   m.innerHTML=`<form id="bf" class="borang" novalidate>${head()}
@@ -770,10 +770,11 @@ function formView(m){
    <p style="margin-bottom:4px">Dengan ini saya</p>
    <div id="ag"><label style="color:#000"><input type="radio" name="agree" value="yes" required> <b>Bersetuju dan berjanji bahawa</b></label>${agreement}
    <label style="color:#000"><input type="radio" name="agree" value="no"> <b>Tidak bersetuju</b> <span class="mut">(tempahan tidak boleh dihantar)</span></label></div>
-   <p style="margin-bottom:4px">${t('sign')}</p><canvas class="sig" id="sig" width="840" height="260"></canvas><button type="button" data-a="clearsig">${t('clear')}</button>
+   <div class="sigs"><div><p style="margin-bottom:4px">${lang==='ms'?'Tandatangan peminjam/penerima':'Borrower / receiver signature'}</p><canvas class="sig" id="sig" width="840" height="260"></canvas><button type="button" data-a="clearsig">${t('clear')}</button></div>
+   <div><p style="margin-bottom:4px">${lang==='ms'?'Tandatangan Ketua Bahagian':'Head of Department signature'}</p><canvas class="sig" id="sig2" width="840" height="260"></canvas><button type="button" data-a="clearsig2">${t('clear')}</button></div></div>
    <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" data-a="view" data-v="cal">${t('cancel')}</button><button class="pri" id="sb">${t('submit')}</button></div></form>`;
   const f=$('#bf');
-  pen($('#sig'));
+  pen($('#sig'),0); pen($('#sig2'),1);
   const needed=()=>{ // yellow = still to be filled in
     const ms=lang==='ms', el=n=>f.elements[n];
     const list=[
@@ -785,7 +786,8 @@ function formView(m){
       [el('qty'),t('qty'),!(+el('qty').value>=1)],
       [el('purpose'),ms?'Tujuan penggunaan':'Purpose',!el('purpose').value.trim()],
       [$('#ag'),ms?'Persetujuan':'Agreement',el('agree').value!=='yes'],
-      [$('#sig'),ms?'Tandatangan':'Signature',!signed]];
+      [$('#sig'),ms?'Tandatangan peminjam':'Borrower signature',!signed],
+      [$('#sig2'),ms?'Tandatangan Ketua Bahagian':'Head of Department signature',!signed2]];
     list.forEach(([e,,empty])=>e.classList.toggle('need',empty));
     const left=list.filter(x=>x[2]);
     $('#nb').textContent = left.length ? `✏️ ${ms?'Sila isi bahagian berwarna kuning':'Please fill in the yellow parts'} (${left.length}): ${left.map(x=>x[1]).join(', ')}` : `✅ ${ms?'Lengkap. Boleh hantar.':'Complete. Ready to submit.'}`;
@@ -813,19 +815,25 @@ function formView(m){
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
     const b={id:newId(S.user.email,draft.name),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
-      qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
-    $('#sb').disabled=busy=true;
-    try{ await store.create(b); S.view='mine'; render(); toast(t('sent'));
-      sendMail(recipients(S.settings),'Tempahan iPad baharu: '+b.id,b).then(ok=>{ if(!ok) toast(lang==='ms'?'Tempahan disimpan, tetapi email kepada IT tidak dapat dihantar.':'Booking saved, but the email to IT could not be sent.') }) }
-    catch(err){ toast(err.message==='FULL'?(lang==='ms'?'Maaf, unit tidak mencukupi. Pilih masa lain.':'Sorry, not enough units. Pick another time.'):err.message); sync() }
-    finally{ busy=false; if($('#bf')) sync() }
+      qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),signature2:$('#sig2').toDataURL('image/png'),created:today()};
+    const ms=lang==='ms';
+    dialog(ms?'Sahkan tempahan':'Confirm booking',`<p>${ms?'Sila semak maklumat sebelum menghantar:':'Please check the details before you submit:'}</p>
+      <table class="mini"><tr><td>${ms?'Tarikh':'Date'}</td><td><b>${esc(dmy(b.from))}</b></td></tr><tr><td>${ms?'Sesi':'Session'}</td><td><b>${esc(sName(b.session))}</b> (${esc(b.start)}–${esc(b.end)})</td></tr><tr><td>iPad</td><td><b>${+b.qty}</b></td></tr><tr><td>${ms?'Nama':'Name'}</td><td>${esc(b.name)}</td></tr><tr><td>${ms?'Tujuan':'Purpose'}</td><td>${esc(b.purpose)}</td></tr></table>
+      <p class="mut">✅ ${ms?'Tandatangan peminjam dan Ketua Bahagian telah diisi.':'Borrower and Head of Department signatures are filled in.'}<br>${ms?'Adakah anda pasti mahu menghantar tempahan ini?':'Are you sure you want to submit this booking?'}</p>`,
+      async()=>{
+        $('#sb').disabled=busy=true;
+        try{ await store.create(b); S.view='mine'; render(); toast(t('sent'));
+          sendMail(recipients(S.settings),'Tempahan iPad baharu: '+b.id,b).then(ok=>{ if(!ok) toast(lang==='ms'?'Tempahan disimpan, tetapi email kepada IT tidak dapat dihantar.':'Booking saved, but the email to IT could not be sent.') }) }
+        catch(err){ toast(err.message==='FULL'?(lang==='ms'?'Maaf, unit tidak mencukupi. Pilih masa lain.':'Sorry, not enough units. Pick another time.'):err.message); if($('#bf')) sync() }
+        finally{ busy=false; if($('#bf')) sync() }
+      });
   });
 }
-function pen(c){
-  const x=c.getContext('2d'); let down=false; signed=false; x.lineWidth=3; x.lineCap='round'; x.strokeStyle='#1a3fb8'; // blue pen
+function pen(c,w){
+  const x=c.getContext('2d'); let down=false; if(w) signed2=false; else signed=false; x.lineWidth=3; x.lineCap='round'; x.strokeStyle='#1a3fb8'; // blue pen
   const pos=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
   c.onpointerdown=e=>{down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e))};
-  c.onpointermove=e=>{if(down){x.lineTo(...pos(e)); x.stroke(); signed=true}};
+  c.onpointermove=e=>{if(down){x.lineTo(...pos(e)); x.stroke(); if(w) signed2=true; else signed=true}};
   c.onpointerup=c.onpointercancel=()=>{down=false; c.dispatchEvent(new Event('input',{bubbles:true}))};
 }
 
@@ -1180,6 +1188,7 @@ async function formPdf(b){
   need(100); const h2=CW/2;
   [[M,'TANDATANGAN PEMINJAM/PENERIMA'],[M+h2,'TANDATANGAN KETUA BAHAGIAN']].forEach(c=>{ fill(c[0],y-18,h2,18,.88); box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5); box(c[0],y-72,h2,54); box(c[0],y-92,h2,20); text('TARIKH :',c[0]+8,y-85,8.5); cs.push(`${c[0]+62} ${y-92} m ${c[0]+62} ${y-72} l S`) });
   if(sigOk(b.signature)){ const sg=await pdfJpeg(b.signature,true), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+(h2-ww)/2,y-69,ww,hh) }
+  if(sigOk(b.signature2)){ const sg=await pdfJpeg(b.signature2,true), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+h2+(h2-ww)/2,y-69,ww,hh) }
   text(dmy(b.created),M+68,y-85,9); y-=110;
   need(120); bar('PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN',.5,17);
   [[M,'BAHAGIAN TEKNOLOGI MAKLUMAT'],[M+h2,'PENGAKUAN PEMINJAM/PENERIMA']].forEach(c=>{ box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5) }); y-=22;
@@ -1233,7 +1242,7 @@ function printForm(b){
   <p style="margin:8px 0 2px">Dengan ini saya</p><div>☒ <b>Bersetuju dan berjanji bahawa</b></div>${agreement}
   <div>☐ <b>Tidak bersetuju</b></div><div class="fl"><span>Ulasan tidak Bersetuju :</span><div></div></div>
   <div style="break-inside:avoid"><table style="margin-top:12px"><tr><th colspan="2">TANDATANGAN PEMINJAM/PENERIMA</th><th colspan="2">TANDATANGAN KETUA BAHAGIAN</th></tr>
-   <tr><td colspan="2" style="height:54px;text-align:center">${sigOk(b.signature)?`<img class="sigimg" src="${b.signature}" alt="">`:''}</td><td colspan="2"></td></tr>
+   <tr><td colspan="2" style="height:54px;text-align:center">${sigOk(b.signature)?`<img class="sigimg" src="${b.signature}" alt="">`:''}</td><td colspan="2" style="text-align:center">${sigOk(b.signature2)?`<img class="sigimg" src="${b.signature2}" alt="">`:''}</td></tr>
    <tr><td style="width:70px">TARIKH :</td><td>${dmy(b.created)}</td><td style="width:70px">TARIKH :</td><td></td></tr></table>
   <div class="bar grey" style="margin-top:12px">PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN</div>
   <table><tr><td style="width:50%;text-align:center">BAHAGIAN TEKNOLOGI MAKLUMAT</td><td style="text-align:center">PENGAKUAN PEMINJAM/PENERIMA</td></tr></table>
@@ -1280,6 +1289,7 @@ document.addEventListener('click',async e=>{
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='clearsig2'){const c=$('#sig2'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed2=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='wa'){ if(S.user.staff&&b){ el.disabled=true; try{ await shareWhatsApp(b) } finally{ el.disabled=false } } }
     else if(a==='print'){ if(S.user.staff||canPrint(b)) printForm(b) }
