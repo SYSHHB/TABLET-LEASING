@@ -95,17 +95,18 @@ const recipients = st => [...new Set([...OWNERS,...people(st).map(p=>p.email)])]
 const appUrl = () => location.origin+location.pathname;
 // wording of the approval email to the borrower
 const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
-<p>${esc(name)},</p>
-<p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>.</p>
-<p>Untuk tindakan selanjutnya, sila:</p>
+<p>Yang Dihormati ${esc(name)},</p>
+<p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>. Butiran tempahan dan nombor iPad yang diperuntukkan adalah seperti di bawah.</p>
+<p>Sebelum pengambilan iPad, sila:</p>
 <ol><li>Buka sistem <b>iPad SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
-<li>Klik <b>Cetak borang</b> dan cetak Borang Penyerahan (BTM-02).</li>
+<li>Klik <b>Cetak borang</b> dan cetak Borang Penyerahan Peralatan Teknologi Maklumat (BTM-02).</li>
 <li>Dapatkan <b>tandatangan Ketua Bahagian</b> pada borang tersebut.</li>
-<li>Serahkan borang yang telah ditandatangani kepada <b>Bahagian Teknologi Maklumat (IT)</b>.</li></ol>
-<p>Butiran tempahan adalah seperti di bawah. Sekian, terima kasih.</p>
+<li>Bawa borang yang telah ditandatangani ke <b>Bahagian Teknologi Maklumat (IT)</b> dan ambil iPad pada <b>hari penggunaan seperti yang ditempah</b>.</li></ol>
+<p><b>Makluman penting:</b> iPad hanya boleh diambil pada <b>tarikh tempahan</b> anda, bukan pada hari sebelumnya, kerana iPad yang sama mungkin telah ditempah oleh pengguna lain pada hari tersebut. Sila pulangkan iPad pada hari yang sama seperti yang dijadualkan.</p>
+<p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. Please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, get your <b>Head of Department's signature</b> on the printed form, and submit it to the <b>IT Department</b> for further action. Thank you.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. The booking details and the iPads allocated to you are shown below. Before collection, please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, obtain your <b>Head of Department's signature</b>, and bring the signed form to the <b>IT Department</b>.<br><br><b>Important:</b> iPads may only be collected on the <b>booked date</b>, not on the day before, as the same devices may be reserved by other users. Please return them on the scheduled day. Thank you.</i></p>`;
 // wording of the thank-you email after the iPads are returned
 const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>${esc(name)},</p>
