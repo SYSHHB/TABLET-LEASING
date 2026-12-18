@@ -756,9 +756,6 @@ function formView(m){
    <div class="fl"><span>${t('name')} :</span><input name="name" required maxlength="80" value="${esc(d.name)}"></div>
    <div class="fl"><span>${t('job')} :</span><input name="jawatan" required maxlength="80" value="${esc(d.jawatan)}"></div>
    <div class="fl"><span>${t('div')} :</span><input name="bahagian" required maxlength="80" list="bl" value="${esc(d.bahagian)}"><datalist id="bl"><option>Sekolah Yayasan SHHB - Primary<option>Sekolah Yayasan SHHB - Secondary<option>Taska<option>Bahagian Teknologi Maklumat</datalist></div>
-   <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp; ☐ KOMPUTER &nbsp; ☐ PRINTER</div></div>
-   <div class="fl"><span>LAIN-LAIN :</span><div>iPad</div></div>
-   <div class="fl"><span>JENIS PERKHIDMATAN :</span><div class="plain">☒ PEMBELIAN &nbsp; ☐ SEWA</div></div>
    <div class="bar grey" style="margin:14px 0 4px">MAKLUMAT PEMINJAMAN</div>
    <div class="grid2"><div><label>${t('from')}</label><input type="date" name="from" required value="${d.from}" min="${earliest()}"></div>
     <div><label>${lang==='ms'?'Sesi':'Session'}</label><select name="session" required><option value="">-- ${lang==='ms'?'Pilih sesi':'Choose session'} --</option>${SESS.map(k=>`<option value="${k}" ${d.session===k?'selected':''}>${sName(k)} (${sTime(k).join('–')})</option>`).join('')}</select></div></div>
