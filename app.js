@@ -112,11 +112,10 @@ const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>Terima kasih. Pulangan iPad anda telah <b>diterima dan disahkan</b> oleh Bahagian Teknologi Maklumat.</p>
 <p>Kami menghargai kerjasama anda dalam menjaga peralatan sekolah serta memulangkannya untuk kegunaan warga sekolah yang lain.</p>
 <p>Untuk peminjaman seterusnya, sila buat tempahan melalui sistem <b>iPad SYSHHB</b> sekurang-kurangnya <b>${leadDays()} hari bekerja</b> sebelum tarikh penggunaan. Tempahan hanya diterima melalui sistem ini.</p>
-<p>Salinan <b>borang penyerahan yang telah lengkap</b> dilampirkan bersama emel ini untuk rujukan anda.</p>
 <p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>iPad SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.<br>A copy of your completed handover form is attached for your reference.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Thank you. The return of your iPad has been <b>received and confirmed</b> by the IT Department. We appreciate the care you have taken of the school's equipment.<br>For your next booking, please use the <b>iPad SYSHHB</b> system at least <b>${leadDays()} working days</b> before the date you need it. Bookings are accepted through the system only.</i></p>`;
 async function sendMail(to,subject,b,extra,intro,attach){
   if(!to.length) return true;
   const rows=[['ID',shown(b.id)],['Nama',b.name],...(b.phone?[['No. telefon',b.phone]]:[]),['Jawatan',b.jawatan],['Bahagian',b.bahagian],['Tarikh',when(b)],['Bilangan',b.qty+' iPad'],['Tujuan',b.purpose],...(extra||[])];
@@ -850,7 +849,7 @@ function waitText(b){
 }
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=admin?btn('print',t('print')):(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):'');
+  let actions=admin&&b.status!=='returned'?btn('print',t('print')):(admin?'':(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):''));
   if(admin&&['approved','collected','returned'].includes(b.status))
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
@@ -862,7 +861,7 @@ function cardOf(b,admin){
     if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>${admin&&b.status==='pending'&&b.at&&waitedH(b)>=remindHours()?`<div style="color:#b45309;font-weight:700;margin-top:4px">⏰ ${lang==='ms'?'Menunggu keputusan':'Waiting'} ${esc(waitedText(b))}</div>`:''}
-   <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
+   <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}${admin&&b.ret.it?`<br>👤 ${lang==='ms'?'Diterima oleh (IT)':'Received by (IT)'}: ${esc(b.ret.it)} · ${lang==='ms'?'Dipulangkan oleh':'Returned by'}: ${esc(b.ret.by||'')}`:''}${admin&&b.ret.nota?`<br>📝 ${esc(b.ret.nota)}`:''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
    ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">📌 ${lang==='ms'?'Diluluskan. Sila ambil iPad pada '+dmy(b.from)+' dan bawa borang yang telah dicetak.':'Approved. Please collect your iPad on '+dmy(b.from)+' and bring the printed form.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 // each iPad with its number, lowest first
@@ -1083,33 +1082,26 @@ function returnedPopup(b){ // the finished form, ready to print or share
 function giveBack(b){
   let sure=false; // the first OK only warns; the second one saves
   dialog('Pengesahan pulangan · '+esc(shown(b.id)),`
-   ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
-   <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p>
-   <p style="margin:0 0 4px">Tandatangan IT (penerima) <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig">${t('clear')}</button>
+   <label style="color:#000"><input type="checkbox" name="all" required> Semua item telah dipulangkan dan disemak (${+b.qty} iPad, keadaan baik, aksesori lengkap)</label>
+   <p><label>Diterima oleh (Bahagian IT)</label><input name="it" required value="${esc(S.user.name)}"></p>
    <p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
-   <p style="margin:0 0 4px">Tandatangan peminjam / pemulang <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig2" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig2">${t('clear')}</button>
-   <p><label>Tarikh dan masa dipulangkan</label><input type="datetime-local" name="when" required value="${localNow()}" max="${localNow()}"></p>
+   <p><label>Tarikh dan masa dipulangkan</label><input id="rnow" readonly style="font-weight:700"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
-   <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
    <div id="warn" role="alert" hidden style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px 12px"><b>⚠️ Sahkan pulangan ${+b.qty} iPad?</b><br>${b.serials&&b.serials.length?ipadTable(b.serials):''}Pastikan iPad sudah diterima dan disemak. Tindakan ini tidak boleh diubah. Tekan <b>Ya, sahkan</b> untuk teruskan.</div>`,
    async f=>{
     const ok=$('#df button.pri');
     if(!sure){
-      if($('#rsig').dataset.d!=='1'){ toast('Sila tandatangan di ruang Tandatangan IT'); $('#rsig').scrollIntoView({block:'center'}); return false }
-      if($('#rsig2').dataset.d!=='1'){ toast('Sila minta peminjam / pemulang tandatangan'); $('#rsig2').scrollIntoView({block:'center'}); return false }
       sure=true; $('#warn').hidden=false; ok.textContent='Ya, sahkan'; $('#warn').scrollIntoView({block:'nearest'});
       ok.disabled=true; setTimeout(()=>ok.disabled=false,1200); // a double tap cannot confirm by accident
       return false;
     }
-    const wh=String(f.get('when')||localNow()); if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wh)){ toast('Sila isi tarikh dan masa'); return false }
-    const retObj={it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').toDataURL('image/png')};
-    setTimeout(()=>returnedPopup({...b,status:'returned',ret:retObj}),60);
+    const wh=localNow(); // the live date and time at the moment of confirming
+    const retObj={it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota')};
     await store.update(b.id,{status:'returned',ret:retObj},true);
-    let attach=null; try{ const pdf=await formPdf({...b,status:'returned',ret:retObj}); let bin=''; for(let i=0;i<pdf.length;i+=8192) bin+=String.fromCharCode(...pdf.subarray(i,i+8192)); attach=[{name:`Borang-${shown(b.id)}.pdf`,type:'application/pdf',data:btoa(bin)}] }catch(e){ console.warn('pdf attach',e) }
-    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name),attach).then(sent=>
+    sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name)).then(sent=>
       toast(sent==='demo'?'Pulangan disahkan (DEMO: email tidak dihantar)':sent?'Pulangan disahkan dan email terima kasih dihantar':'Pulangan disahkan, tetapi email gagal dihantar'));
   });
-  [$('#rsig'),$('#rsig2')].forEach(inkPad);
+  const tick=()=>{ const e=$('#rnow'); if(!e) return clearInterval(iv); const n=localNow(); e.value=dmy(n.slice(0,10))+' '+n.slice(11,16)+':'+String(new Date().getSeconds()).padStart(2,'0') }, iv=setInterval(tick,1000); tick();
   $('#df').addEventListener('input',()=>{ if(!sure) return; sure=false; $('#warn').hidden=true; const ok=$('#df button.pri'); ok.textContent='OK'; ok.disabled=false }); // changed something: warn again
 }
 
