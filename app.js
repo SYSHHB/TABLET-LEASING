@@ -849,7 +849,7 @@ function waitText(b){
 }
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=admin&&b.status!=='returned'?btn('print',t('print')):(admin?'':(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):''));
+  let actions=admin&&['approved','collected'].includes(b.status)?btn('print',t('print')):(admin?'':(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):''));
   if(admin&&['approved','collected','returned'].includes(b.status))
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
@@ -1271,7 +1271,9 @@ function formHtml(b){
   <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div>`;
 }
 function printForm(b){
-  $('#print').innerHTML=formHtml(b);
+  const P=$('#print'); P.innerHTML=formHtml(b); P.classList.add('pm');
+  const bo=P.querySelector('.borang'); bo.style.zoom=1; const h=bo.scrollHeight; P.classList.remove('pm');
+  if(h>1030) bo.style.zoom=(1030/h).toFixed(3); // always one A4 page
   Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
 }
 // read-only view for the borrower (no print)
