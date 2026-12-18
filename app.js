@@ -850,7 +850,7 @@ function waitText(b){
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
   let actions=admin&&['approved','collected'].includes(b.status)?btn('print',t('print')):(admin?'':(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):''));
-  if(admin&&['approved','collected','returned'].includes(b.status))
+  if(admin&&b.status==='returned')
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
