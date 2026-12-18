@@ -41,8 +41,10 @@ const mins = s => +s.slice(0,2)*60 + +s.slice(3,5);
 const hm = m => `${pad(m/60|0)}:${pad(m%60)}`;
 const addDays = (s,n) => {const d=parse(s); d.setDate(d.getDate()+n); return ymd(d)};
 const today = () => ymd(new Date());
-// Booking ID: TABLET-DDMMYYYY-emailname, then -2, -3 ... for more bookings by the same person that day
-const newId = email => `TABLET-${today().split('-').reverse().join('')}-${email.split('@')[0]}`;
+// Booking ID: IPAD-DDMMYYYY-borrower-name, then -2, -3 ... for more bookings by the same person that day
+// (older bookings keep their TABLET-... IDs)
+const slug = n => String(n||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
+const newId = (email,name) => `IPAD-${today().split('-').reverse().join('')}-${slug(name)||slug(email.split('@')[0])||'user'}`;
 const uniqueId = (id,taken) => { const used=new Set(taken); let x=id, n=2; while(used.has(x)) x=`${id}-${n++}`; return x };
 const toast = m => {const e=$('#toast'); e.textContent=m; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',3800)};
 const sigOk = s => typeof s==='string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
@@ -322,7 +324,7 @@ function OneDriveStore(){
     const staffMail=e=>OWNERS.includes(e)||people(settings).some(p=>p.email===e&&(p.role==='admin'||p.role==='entry'));
     const dec={};
     for(const c of [...raw.control,...raw.decisions]) if(c.name.startsWith('d-')&&c.data) dec[c.name.slice(2)]={...dec[c.name.slice(2)],...c.data};
-    const files=Object.fromEntries(raw.data.filter(x=>x.name.startsWith('b-TABLET-')&&x.data).map(x=>[x.name.slice(2),x]));
+    const files=Object.fromEntries(raw.data.filter(x=>/^b-(TABLET|IPAD)-/.test(x.name)&&x.data).map(x=>[x.name.slice(2),x]));
     const list=[];
     for(const id of new Set([...Object.keys(files),...Object.keys(dec).filter(k=>dec[k].approved)])){
       try{
@@ -805,7 +807,7 @@ function formView(m){
     e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
-    const b={id:newId(S.user.email),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
+    const b={id:newId(S.user.email,draft.name),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
       qty:parseInt(draft.qty,10),purpose:draft.purpose.trim(),from:draft.from,to:draft.to,session:draft.session,start:draft.start,end:draft.end,status:'pending',signature:$('#sig').toDataURL('image/png'),created:today()};
     $('#sb').disabled=busy=true;
     try{ await store.create(b); S.view='mine'; render(); toast(t('sent'));
@@ -840,8 +842,8 @@ function cardOf(b,admin){
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
-    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
-    if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri');
+    if(b.status==='approved') actions+=btn('collect','📤 Serah iPad','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
+    if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'');
     actions+=btn('note','📝 Nota');
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
     if(b.deleted) actions=btn('restore','↩ Pulihkan','pri')+btn('purge','Padam kekal','red');
@@ -1052,6 +1054,98 @@ async function viewForm(b){
     <div class="row" style="justify-content:flex-end;margin-top:12px"><a href="${url}" download="borang-${esc(b.id)}.${ext}">⬇ Muat turun</a><button data-a="closem">${t('close')}</button></div></div></div>`;
 }
 
+
+/* ---------- PDF of the form, to share by WhatsApp (built here, no library) ---------- */
+async function pdfJpeg(src){
+  const img=new Image(); img.src=src; await img.decode();
+  const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+  const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0);
+  return {w:c.width,h:c.height,bin:atob(c.toDataURL('image/jpeg',.9).split(',')[1])};
+}
+async function formPdf(b){
+  const W=595,H=842,M=40,CW=W-2*M, pages=[], imgs=[];
+  const mc=document.createElement('canvas').getContext('2d');
+  const tw=(t,z,bd)=>{ mc.font=`${bd?'bold ':''}${z}px Helvetica,Arial,sans-serif`; return mc.measureText(t).width*1.04 };
+  const pe=t=>String(t??'').replace(/[^\x20-\x7e\u00a0-\u00ff]/g,'?').replace(/[\\()]/g,m=>'\\'+m);
+  let cs, y;
+  const add=()=>{ cs=[]; pages.push(cs); y=H-M };
+  const need=h=>{ if(y-h<26) add() };
+  const text=(t,x,yy,z=10,bd=false,col=0)=>cs.push(`${col} g BT /F${bd?2:1} ${z} Tf ${x.toFixed(1)} ${yy.toFixed(1)} Td (${pe(t)}) Tj ET 0 g`);
+  const ctext=(t,x,w,yy,z=9,bd=false,col=0)=>text(t,x+(w-tw(t,z,bd))/2,yy,z,bd,col);
+  const fill=(x,yy,w,h,g)=>cs.push(`${g} g ${x} ${yy} ${w} ${h} re f 0 g`);
+  const box=(x,yy,w,h)=>cs.push(`0.6 w ${x} ${yy} ${w} ${h} re S`);
+  const hline=(x1,x2,yy)=>cs.push(`0.6 w ${x1} ${yy} m ${x2} ${yy} l S`);
+  const wrap=(t,w,z,bd)=>{ const out=[]; let cur=''; for(const word of String(t??'').split(/\s+/)){ const n=cur?cur+' '+word:word; if(cur&&tw(n,z,bd)>w){out.push(cur);cur=word}else cur=n } out.push(cur); return out };
+  const bar=(t,g,h=19)=>{ need(h+2); fill(M,y-h,CW,h,g); ctext(t,M,CW,y-h+6,9.5,true,1); y-=h };
+  const BX=M+135;
+  const field=(k,v)=>{ const ls=wrap(v||'',CW-140,10); need(20*ls.length); text(k+' :',M,y-14,10); ls.forEach((l,i)=>{ text(l,BX+3,y-14-16*i,10); hline(BX,M+CW,y-18-16*i) }); y-=16*ls.length+4 };
+  const tick=(t,x,on)=>{ box(x,y-12,8,8); if(on) text('X',x+1.2,y-11,8,true); text(t,x+13,y-11,10) };
+  const para=(t,x,z=8.5)=>{ for(const l of wrap(t,CW-(x-M),z)){ need(12); text(l,x,y-10,z); y-=11.5 } };
+  const pic=(im,x,yy,w,h)=>{ let i=imgs.indexOf(im); if(i<0){imgs.push(im);i=imgs.length-1} cs.push(`q ${w} 0 0 ${h} ${x} ${yy} cm /Im${i} Do Q`) };
+  add();
+  const crest=await pdfJpeg(CREST), jawi=await pdfJpeg(JAWI);
+  const ch=62; pic(crest,M+CW/2-ch/2,y-ch-6,ch,ch);
+  text('YAYASAN SULTAN',M+10,y-34,12); text('HAJI HASSANAL BOLKIAH',M+10,y-50,12);
+  const jw=130, jh=jw*jawi.h/jawi.w; pic(jawi,M+CW-jw-4,y-62,jw,jh);
+  cs.push(`1 w ${M+CW-92} ${y-30} 92 20 re S`); ctext('BTM-02 V.2',M+CW-92,92,y-24,10,true);
+  y-=74; bar('BAHAGIAN TEKNOLOGI MAKLUMAT',.07); bar('BORANG PENYERAHAN PERALATAN TEKNOLOGI MAKLUMAT',.5); y-=12;
+  const no=i=>devices().findIndex(d=>d.sn===(b.serials||[])[i])+1;
+  const order=[...Array(+b.qty).keys()].sort((x,z)=>(no(x)||999)-(no(z)||999));
+  const sess=b.session==='day'?'Sepanjang Hari':b.session==='am'?'Sesi Pagi':'Sesi Petang';
+  field('NAMA',b.name); field('JAWATAN',b.jawatan); field('BAHAGIAN',b.bahagian);
+  need(22); text('JENIS PERALATAN :',M,y-11,10); tick('LAPTOP',BX,false); tick('KOMPUTER',BX+95,false); tick('PRINTER',BX+200,false); y-=22;
+  field('LAIN-LAIN',`iPad (${+b.qty} unit)`);
+  need(22); text('JENIS PERKHIDMATAN :',M,y-11,10); tick('PEMBELIAN',BX,true); tick('SEWA',BX+95,false); y-=26;
+  field('TUJUAN',b.purpose); field('TEMPOH PINJAMAN',`${dmy(b.from)}, ${sess} (${b.start}-${b.end})`); field('ID TEMPAHAN',b.id);
+  y-=4; bar('PERALATAN',.5,17);
+  const cols=[[M,34,'BIL'],[M+34,CW-34-60-170,'PERALATAN'],[M+CW-230,60,'iPad No.'],[M+CW-170,170,'NOMBOR SIRI']];
+  need(40); cols.forEach(c=>{ fill(c[0],y-18,c[1],18,.85); box(c[0],y-18,c[1],18); ctext(c[2],c[0],c[1],y-12,9) }); y-=18;
+  order.forEach((i,n)=>{ need(20); const row=[String(n+1),((b.models||[])[i]||'iPad')+((b.names||[])[i]?` (${b.names[i]})`:''),String(no(i)||''),(b.serials||[])[i]||''];
+    cols.forEach((c,k)=>{ box(c[0],y-18,c[1],18); if(k===1) text(row[k],c[0]+5,y-12,9); else ctext(row[k],c[0],c[1],y-12,k===3?10:9,k===2) }); y-=18 });
+  y-=14; need(70); text('Dengan ini saya',M,y-8,8.5); y-=12;
+  box(M,y-10,8,8); text('X',M+1.2,y-9,8,true); text('Bersetuju dan berjanji bahawa',M+13,y-9,8.5,true); y-=14;
+  ['I.','II.','III.'].forEach((r,i)=>{ const t=['Akan menjaga peralatan dengan baik dan mengunakan untuk tujuan pejabat sahaja.','Akan bertangungjawab diatas sebarang kerosakan dan kehilangan disebabkan kecuaian diri sendiri.','Akan menyerahkan semula peralatan tersebut pada tarikh yang telah dipersetujui atau dikehendaki berbuat demikian pada bila-bila masa.'][i];
+    need(12); text(r,M+70,y-10,8.5); const ls=wrap(t,CW-110,8.5); ls.forEach((l,k)=>{ text(l,M+90,y-10-11.5*k,8.5) }); y-=11.5*ls.length });
+  y-=3; box(M,y-10,8,8); text('Tidak bersetuju',M+13,y-9,8.5,true); y-=14;
+  text('Ulasan tidak Bersetuju :',M,y-10,8.5); hline(M+100,M+CW,y-12); y-=28; hline(M,M+CW,y); y-=18;
+  need(100); const h2=CW/2;
+  [[M,'TANDATANGAN PEMINJAM/PENERIMA'],[M+h2,'TANDATANGAN KETUA BAHAGIAN']].forEach(c=>{ fill(c[0],y-18,h2,18,.88); box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5); box(c[0],y-72,h2,54); box(c[0],y-92,h2,20); text('TARIKH :',c[0]+8,y-85,8.5); cs.push(`${c[0]+62} ${y-92} m ${c[0]+62} ${y-72} l S`) });
+  if(sigOk(b.signature)){ const sg=await pdfJpeg(b.signature), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+(h2-ww)/2,y-69,ww,hh) }
+  text(dmy(b.created),M+68,y-85,9); y-=110;
+  need(120); bar('PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN',.5,17);
+  [[M,'BAHAGIAN TEKNOLOGI MAKLUMAT'],[M+h2,'PENGAKUAN PEMINJAM/PENERIMA']].forEach(c=>{ box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5) }); y-=22;
+  ['NAMA :','TARIKH :','TANDATANGAN :'].forEach(l=>{ y-=22; [M,M+h2+8].forEach((x,k)=>{ text(l,x,y+4,8.5); hline(x+82,x+h2-12,y+2) }) });
+  y-=22; text('NOTA :',M,y+4,8.5); hline(M+82,M+CW,y+2);
+  // assemble
+  const parts=[]; const offs=[]; let len=0; const out=t=>{ parts.push(t); len+=t.length };
+  const obj=(n,body)=>{ offs[n]=len; out(`${n} 0 obj\n${body}\nendobj\n`) };
+  const N=pages.length, imgBase=5+2*N;
+  out('%PDF-1.4\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,`<< /Type /Pages /Count ${N} /Kids [${pages.map((_,i)=>`${5+2*i} 0 R`).join(' ')}] >>`);
+  obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const xo=imgs.map((_,i)=>`/Im${i} ${imgBase+i} 0 R`).join(' ');
+  pages.forEach((c,i)=>{ const st=c.join('\n');
+    obj(5+2*i,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${6+2*i} 0 R >>`);
+    obj(6+2*i,`<< /Length ${st.length} >>\nstream\n${st}\nendstream`) });
+  imgs.forEach((im,i)=>obj(imgBase+i,`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bin.length} >>\nstream\n${im.bin}\nendstream`));
+  const total=imgBase+imgs.length, xr=len;
+  out(`xref\n0 ${total}\n0000000000 65535 f \n`+offs.slice(1,total).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  const str=parts.join(''), u=new Uint8Array(str.length); for(let i=0;i<str.length;i++) u[i]=str.charCodeAt(i)&255;
+  return u;
+}
+async function shareWhatsApp(b){
+  const name=`Borang-${b.id}.pdf`, pdf=await formPdf(b), file=new File([pdf],name,{type:'application/pdf'});
+  const msg=`Salam ${b.name},\nBerikut borang penyerahan iPad (${b.id}) untuk ${dmy(b.from)}. Sila cetak, tandatangan dan serahkan kepada Bahagian IT.\n- Tablet SYSHHB`;
+  if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file],text:msg,title:name}); return }catch(e){ if(e&&e.name==='AbortError') return } }
+  // computer: save the PDF, then open WhatsApp so it can be attached
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'})); a.download=name; a.click();
+  let ph=String(b.phone||'').replace(/\D/g,''); if(ph.length===7) ph='673'+ph;
+  window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener');
+  toast('PDF disimpan. Lampirkan fail PDF itu dalam WhatsApp.');
+}
+
 /* ---------- print: BTM-02 ---------- */
 function printForm(b){
   // same order and iPad No. as on the booking card
@@ -1116,6 +1210,7 @@ document.addEventListener('click',async e=>{
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
+    else if(a==='wa'){ if(S.user.staff&&b){ el.disabled=true; try{ await shareWhatsApp(b) } finally{ el.disabled=false } } }
     else if(a==='print'){ if(S.user.staff||canPrint(b)) printForm(b) }
     else if(a==='csv') csv();
     else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }
