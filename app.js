@@ -45,6 +45,13 @@ const today = () => ymd(new Date());
 // older bookings keep their TABLET- file names, but are shown with the IPAD- prefix everywhere
 const stamp = iso => { const d=new Date(iso); if(isNaN(d)) return ''; const z=n=>String(n).padStart(2,'0'); return `${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}` };
 const localNow = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16) };
+// the same person must wait 2 minutes between bookings (stops accidental double submits)
+const COOL=120;
+const lastKey=()=>'ipad-last-'+(S.user&&S.user.email||'');
+const lastBook=()=>{ let t=0; try{ t=+localStorage.getItem(lastKey())||0 }catch(e){}
+  (S.bookings||[]).filter(x=>x.email===(S.user&&S.user.email)&&x.at).forEach(x=>{ const v=Date.parse(x.at); if(v>t&&v<=Date.now()+30000) t=v }) /* ignore times ahead of this device's clock */; return t };
+const coolLeft=()=>Math.max(0,Math.ceil(COOL-(Date.now()-lastBook())/1000));
+const coolMsg=()=>{ const n=coolLeft(), m=Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); return lang==='ms'?`⏳ Anda baru membuat tempahan. Sila tunggu ${m} minit sebelum membuat tempahan baharu.`:`⏳ You just made a booking. Please wait ${m} minutes before making another one.` };
 const shown = id => String(id).replace(/^TABLET-/,'IPAD-');
 const slug = n => String(n||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
 // Booking ID: IPAD-01-18122026 (running number, then the booking date). The number is the next free one.
@@ -814,7 +821,8 @@ function formView(m){
   f.addEventListener('input',sync); f.addEventListener('change',sync); sync();
   f.elements.from.addEventListener('change',e=>{ if(e.target.value>=today()&&e.target.value<earliest()) warnSoon(e.target.value) });
   f.addEventListener('submit',async e=>{
-    e.preventDefault(); sync(); if(busy||$('#sb').disabled) return;
+    e.preventDefault(); sync(); if(busy||$('#sb').disabled||$('#modal').innerHTML) return;
+    if(coolLeft()>0) return dialog(lang==='ms'?'Sila tunggu':'Please wait',`<p style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px"><b>${coolMsg()}</b></p>`,()=>true);
     const left=needed();
     if(left.length){ f.classList.add('tried'); left[0][0].scrollIntoView({block:'center',behavior:'smooth'}); return toast((lang==='ms'?'Belum diisi: ':'Still empty: ')+left.map(x=>x[1]).join(', ')) }
     const b={id:newId(),uid:S.user.uid,email:S.user.email,name:draft.name.trim(),phone:S.profile.phone,dept:S.profile.dept,jawatan:draft.jawatan.trim(),bahagian:draft.bahagian.trim(),
@@ -828,7 +836,7 @@ function formView(m){
       <label style="color:#000"><input type="checkbox" required> ${ms?'<b>Ketua Bahagian sendiri</b> yang menandatangani di ruang Tandatangan Ketua Bahagian (bukan peminjam).':'The <b>Head of Department personally</b> signed the Head of Department box (not the borrower).'}</label>`,
       async()=>{
         $('#sb').disabled=busy=true;
-        try{ await store.create(b); S.view='mine'; render(); toast(t('sent'));
+        try{ if(coolLeft()>0) throw new Error(coolMsg()); await store.create(b); try{ localStorage.setItem(lastKey(),String(Date.now())) }catch(e){} S.view='mine'; render(); toast(t('sent'));
           sendMail(recipients(S.settings),'Tempahan iPad baharu: '+b.id,b).then(ok=>{ if(!ok) toast(lang==='ms'?'Tempahan disimpan, tetapi email kepada IT tidak dapat dihantar.':'Booking saved, but the email to IT could not be sent.') }) }
         catch(err){ toast(err.message==='FULL'?(lang==='ms'?'Maaf, unit tidak mencukupi. Pilih masa lain.':'Sorry, not enough units. Pick another time.'):err.message); if($('#bf')) sync() }
         finally{ busy=false; if($('#bf')) sync() }
@@ -1023,7 +1031,8 @@ async function decideAndTell(b,patch,release,subject,f){
 /* ---------- admin dialogs ---------- */
 function dialog(title,body,onOk){
   $('#modal').innerHTML=`<div class="bg"><form class="box" id="df"><h3 style="margin-top:0">${title}</h3>${body}<div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" data-a="closem">${t('cancel')}</button><button class="pri">OK</button></div></form></div>`;
-  $('#df').onsubmit=async e=>{e.preventDefault(); try{ if(await onOk(new FormData(e.target))!==false) $('#modal').innerHTML='' }catch(err){toast(err.message)}};
+  let working=false; // a second tap while the first is still running does nothing
+  $('#df').onsubmit=async e=>{e.preventDefault(); if(working) return; working=true; const ok=$('#df button.pri'); ok.disabled=true; try{ if(await onOk(new FormData(e.target))!==false) $('#modal').innerHTML='' }catch(err){toast(err.message)} finally{ working=false; if(ok) ok.disabled=false }};
 }
 /* ---------- choosing the actual iPads ---------- */
 function takenBy(b){ // iPads that cannot be given to this booking: on loan, or set aside for the same session
@@ -1331,7 +1340,7 @@ document.addEventListener('click',async e=>{
     else if(a==='range'){ const x=$('#r1').value, y=$('#r2').value;
       if(!x||!y||y<x||x<today()||y>addDays(x,365)) return toast('Pilih julat tarikh yang betul');
       await setDates(segments(x,y,'00:00','00:00').map(s=>s.d), el.dataset.v==='open') }
-    else if(a==='start'){ S.session=el.dataset.s; S.pre={d:S.sel,s:el.dataset.s}; gate() }
+    else if(a==='start'){ if(coolLeft()>0) return dialog(lang==='ms'?'Sila tunggu':'Please wait',`<p style="border:2px solid #b42318;background:#fef3f2;color:#b42318;border-radius:8px;padding:10px"><b>${coolMsg()}</b></p>`,()=>true); S.session=el.dataset.s; S.pre={d:S.sel,s:el.dataset.s}; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:(S.pre&&S.pre.d)||S.sel||'',to:'',session:(S.pre&&S.pre.s)||S.session||'',qty:'',purpose:''}; S.pre=null; S.view='form'; render(); scrollTo(0,0) }
     else if(a==='clearr'){ const c=$('#'+el.dataset.c); c.getContext('2d').clearRect(0,0,c.width,c.height); delete c.dataset.d }
