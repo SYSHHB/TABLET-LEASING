@@ -97,16 +97,15 @@ const appUrl = () => location.origin+location.pathname;
 const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>Yang Dihormati ${esc(name)},</p>
 <p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>. Butiran tempahan dan nombor iPad yang diperuntukkan adalah seperti di bawah.</p>
-<p>Sebelum pengambilan iPad, sila:</p>
+<p>Sila ambil iPad di <b>Bahagian Teknologi Maklumat (IT)</b> pada <b>tarikh penggunaan yang ditempah</b> dan <b>bawa bersama borang yang telah dicetak</b>:</p>
 <ol><li>Buka sistem <b>iPad SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
-<li>Klik <b>Cetak borang</b> dan cetak Borang Penyerahan Peralatan Teknologi Maklumat (BTM-02).</li>
-<li>Dapatkan <b>tandatangan Ketua Bahagian</b> pada borang tersebut.</li>
-<li>Bawa borang yang telah ditandatangani ke <b>Bahagian Teknologi Maklumat (IT)</b> dan ambil iPad pada <b>hari penggunaan seperti yang ditempah</b>.</li></ol>
+<li>Klik <b>Lihat borang</b> untuk menyemak Borang Penyerahan Peralatan Teknologi Maklumat (BTM-02), kemudian cetak borang tersebut.</li>
+<li>Bawa borang yang telah dicetak ke Bahagian IT pada hari pengambilan.</li></ol>
 <p><b>Makluman penting:</b> iPad hanya boleh diambil pada <b>tarikh tempahan</b> anda, bukan pada hari sebelumnya, kerana iPad yang sama mungkin telah ditempah oleh pengguna lain pada hari tersebut. Sila pulangkan iPad pada hari yang sama seperti yang dijadualkan.</p>
 <p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. The booking details and the iPads allocated to you are shown below. Before collection, please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b>, obtain your <b>Head of Department's signature</b>, and bring the signed form to the <b>IT Department</b>.<br><br><b>Important:</b> iPads may only be collected on the <b>booked date</b>, not on the day before, as the same devices may be reserved by other users. Please return them on the scheduled day. Thank you.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. The booking details and the iPads allocated to you are shown below. Before collection, please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>View form</b>, and print it. Please collect your iPad from the <b>IT Department</b> on your <b>booked date</b> and bring the <b>printed form</b> with you.<br><br><b>Important:</b> iPads may only be collected on the <b>booked date</b>, not on the day before, as the same devices may be reserved by other users. Please return them on the scheduled day. Thank you.</i></p>`;
 // wording of the thank-you email after the iPads are returned
 const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>${esc(name)},</p>
@@ -845,13 +844,13 @@ const badge = b => `<span class="badge s-${isLate(b)?'late':b.status}">${t(isLat
 const canPrint = b => ['approved','collected'].includes(b.status) && !!(b.serials&&b.serials.length);
 function waitText(b){
   const ms=lang==='ms';
-  const msg = b.status==='pending' ? (ms?'Borang boleh dicetak selepas IT meluluskan dan menetapkan iPad.':'You can print the form after IT approves and assigns your iPad.')
-    : b.status==='approved' && !canPrint(b) ? (ms?'Diluluskan. Menunggu IT menetapkan iPad sebelum borang boleh dicetak.':'Approved. Waiting for IT to assign your iPad before you can print.') : '';
+  const msg = b.status==='pending' ? (ms?'Menunggu kelulusan IT.':'Waiting for IT approval.')
+    : b.status==='approved' && !canPrint(b) ? (ms?'Diluluskan. Menunggu IT menetapkan iPad.':'Approved. Waiting for IT to assign your iPad.') : '';
   return msg ? `<br><span class="note">⏳ ${msg}</span>` : '';
 }
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=(admin||(b.status!=='returned'&&canPrint(b)))?btn('print',t('print')):'';
+  let actions=admin?btn('print',t('print')):(canPrint(b)&&b.status!=='returned'?btn('showform',lang==='ms'?'📄 Lihat borang':'📄 View form'):'');
   if(admin&&['approved','collected','returned'].includes(b.status))
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
@@ -864,7 +863,7 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>${admin&&b.status==='pending'&&b.at&&waitedH(b)>=remindHours()?`<div style="color:#b45309;font-weight:700;margin-top:4px">⏰ ${lang==='ms'?'Menunggu keputusan':'Waiting'} ${esc(waitedText(b))}</div>`:''}
    <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">🖨️ ${lang==='ms'?'Diluluskan. Sila cetak borang, dapatkan tandatangan Ketua Bahagian, kemudian serahkan kepada Bahagian IT.':'Approved. Please print the form, get your Head of Department to sign it, then submit it to the IT Department.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">📌 ${lang==='ms'?'Diluluskan. Sila ambil iPad pada '+dmy(b.from)+' dan bawa borang yang telah dicetak.':'Approved. Please collect your iPad on '+dmy(b.from)+' and bring the printed form.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 // each iPad with its number, lowest first
 const ipadRows = sns => sns.map(sn=>[devices().findIndex(d=>d.sn===sn)+1||'-', sn]).sort((a,b)=>(+a[0]||999)-(+b[0]||999));
@@ -1255,12 +1254,12 @@ async function shareWhatsApp(b){
 }
 
 /* ---------- print: BTM-02 ---------- */
-function printForm(b){
+function formHtml(b){
   // same order and iPad No. as on the booking card
   const no=i=>devices().findIndex(d=>d.sn===(b.serials||[])[i])+1;
   const order=[...Array(+b.qty).keys()].sort((x,y)=>(no(x)||999)-(no(y)||999));
   const r=b.ret||{}, rdt=r.date?dmy(r.date)+(r.time?' '+r.time:''):'', rows=order.map((i,n)=>`<tr><td>${n+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle;font-weight:bold">${no(i)||''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
-  $('#print').innerHTML=`<div class="borang">${head()}
+  return `<div class="borang">${head()}
   <div class="fl"><span>NAMA :</span><div>${esc(b.name)}</div></div><div class="fl"><span>JAWATAN :</span><div>${esc(b.jawatan)}</div></div>
   <div class="fl"><span>BAHAGIAN :</span><div>${esc(b.bahagian)}</div></div>
   <div class="fl"><span>JENIS PERALATAN :</span><div class="plain">☐ LAPTOP &nbsp;&nbsp; ☐ KOMPUTER &nbsp;&nbsp; ☐ PRINTER</div></div>
@@ -1278,7 +1277,16 @@ function printForm(b){
   <table><tr><td style="width:50%;text-align:center">BAHAGIAN TEKNOLOGI MAKLUMAT</td><td style="text-align:center">PENGAKUAN PEMINJAM/PENERIMA</td></tr></table>
   <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',esc(r.it),esc(r.by)],['TARIKH',esc(rdt),esc(rdt)],['TANDATANGAN',sigOk(r.sig)?`<img class="sigimg" src="${r.sig}" alt="">`:'',sigOk(r.sigBy)?`<img class="sigimg" src="${r.sigBy}" alt="">`:'']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[1]}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[2]}</div></div>`).join('')}</div>
   <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div>`;
+}
+function printForm(b){
+  $('#print').innerHTML=formHtml(b);
   Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
+}
+// read-only view for the borrower (no print)
+function showForm(b){
+  const ms=lang==='ms';
+  $('#modal').innerHTML=`<div class="bg" style="align-items:flex-start;overflow:auto"><div class="box" style="max-width:780px;width:100%;margin:12px auto"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${ms?'Borang penyerahan':'Handover form'}</b><button id="vf-close">${t('close')}</button></div><div style="overflow-x:auto">${formHtml(b)}</div></div></div>`;
+  $('#vf-close').onclick=()=>$('#modal').innerHTML='';
 }
 function csv(){
   const h=['id','status','reason','note','name','phone','dept','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
@@ -1323,6 +1331,7 @@ document.addEventListener('click',async e=>{
     else if(a==='clearsig2'){const c=$('#sig2'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed2=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='wa'){ if(S.user.staff&&b){ el.disabled=true; try{ await shareWhatsApp(b) } finally{ el.disabled=false } } }
+    else if(a==='showform'){ if(canPrint(b)) showForm(b) }
     else if(a==='print'){ if(S.user.staff||canPrint(b)) printForm(b) }
     else if(a==='csv') csv();
     else if(a==='template'){ const l=document.createElement('a'); l.href=URL.createObjectURL(new Blob(['\uFEFFSerial Number,Model,Name\r\nDMPXX0001,iPad 10th Gen,IPAD-01\r\n'],{type:'text/csv'})); l.download='contoh-senarai-ipad.csv'; l.click() }
