@@ -850,7 +850,7 @@ function waitText(b){
 }
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=b.status!=='returned'&&(admin||canPrint(b))?btn('print',t('print')):'';
+  let actions=(admin||(b.status!=='returned'&&canPrint(b)))?btn('print',t('print')):'';
   if(admin&&['approved','collected','returned'].includes(b.status))
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
@@ -1064,11 +1064,29 @@ function collect(b){
   });
   countPicked(b);
 }
+function inkPad(c){ // simple blue pen; marks the canvas once something is drawn
+  const x=c.getContext('2d'); let down=false; x.lineWidth=2.4; x.lineCap='round'; x.strokeStyle='#1a3fb8';
+  const pos=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+  c.onpointerdown=e=>{down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e))};
+  c.onpointermove=e=>{ if(down){ x.lineTo(...pos(e)); x.stroke(); c.dataset.d='1' } };
+  c.onpointerup=c.onpointercancel=()=>{ down=false; c.dispatchEvent(new Event('input',{bubbles:true})) };
+}
+function returnedPopup(b){ // the finished form, ready to print or share
+  const ms=lang==='ms';
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">✅ ${ms?'Pulangan disahkan':'Return confirmed'}</h3>
+   <p>${ms?'Borang telah diisi secara automatik bahagian pengesahan pulangan. Sila cetak atau simpan sebagai PDF.':'The return confirmation on the form has been filled in. Print it or save it as a PDF.'}</p>
+   <div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><button class="pri" id="rp-print">🖨 ${ms?'Cetak borang / Simpan PDF':'Print form / Save as PDF'}</button><button id="rp-wa">💬 ${ms?'Kongsi PDF melalui WhatsApp':'Share PDF on WhatsApp'}</button><button id="rp-close">${t('close')}</button></div></div></div>`;
+  $('#rp-print').onclick=()=>printForm(b);
+  $('#rp-wa').onclick=async e=>{ e.target.disabled=true; try{ await shareWhatsApp(b) } finally{ e.target.disabled=false } };
+  $('#rp-close').onclick=()=>{ $('#modal').innerHTML='' };
+}
 function giveBack(b){
   let sure=false; // the first OK only warns; the second one saves
   dialog('Pengesahan pulangan · '+esc(shown(b.id)),`
    ${['Peralatan dalam keadaan baik','Aksesori lengkap','Fail / data sementara telah dipadam','Akaun pengguna telah dilog keluar'].map((x,i)=>`<label style="color:#000"><input type="checkbox" name="c${i}" required> ${x}</label>`).join('')}
    <p><label>Diterima oleh (IT)</label><input name="it" required value="${esc(S.user.name)}"></p><p><label>Dipulangkan oleh</label><input name="by" required value="${esc(b.name)}"></p>
+   <div class="sigs"><div><p style="margin:6px 0 4px">Tandatangan IT (penerima) <b style="color:#b42318">*</b></p><canvas class="sig" id="rsig" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig">${t('clear')}</button></div>
+   <div><p style="margin:6px 0 4px">Tandatangan pemulang (pilihan)</p><canvas class="sig" id="rsig2" width="420" height="130"></canvas><button type="button" data-a="clearr" data-c="rsig2">${t('clear')}</button></div></div>
    <p><label>Tarikh dan masa dipulangkan</label><input type="datetime-local" name="when" required value="${localNow()}" max="${localNow()}"></p>
    <p><label>Nota (kerosakan, dll.)</label><textarea name="nota" rows="2"></textarea></p>
    <p class="mut">Jika ada kerosakan atau aksesori hilang, rekod di Nota dan tandakan selepas disemak.</p>
@@ -1076,15 +1094,19 @@ function giveBack(b){
    async f=>{
     const ok=$('#df button.pri');
     if(!sure){
+      if($('#rsig').dataset.d!=='1'){ toast('Sila tandatangan di ruang Tandatangan IT'); $('#rsig').scrollIntoView({block:'center'}); return false }
       sure=true; $('#warn').hidden=false; ok.textContent='Ya, sahkan'; $('#warn').scrollIntoView({block:'nearest'});
       ok.disabled=true; setTimeout(()=>ok.disabled=false,1200); // a double tap cannot confirm by accident
       return false;
     }
     const wh=String(f.get('when')||localNow()); if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wh)){ toast('Sila isi tarikh dan masa'); return false }
-    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota')}},true);
+    const retObj={it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').dataset.d==='1'?$('#rsig2').toDataURL('image/png'):''};
+    setTimeout(()=>returnedPopup({...b,status:'returned',ret:retObj}),60);
+    await store.update(b.id,{status:'returned',ret:{it:f.get('it'),by:f.get('by'),date:wh.slice(0,10),time:wh.slice(11,16),nota:f.get('nota'),sig:$('#rsig').toDataURL('image/png'),sigBy:$('#rsig2').dataset.d==='1'?$('#rsig2').toDataURL('image/png'):''}},true);
     sendMail([b.email],'Terima kasih, pulangan iPad telah diterima: '+shown(b.id),b,[['Tarikh dan masa dipulangkan',dmy(wh.slice(0,10))+' '+wh.slice(11,16)]],thanksText(b.name)).then(sent=>
       toast(sent==='demo'?'Pulangan disahkan (DEMO: email tidak dihantar)':sent?'Pulangan disahkan dan email terima kasih dihantar':'Pulangan disahkan, tetapi email gagal dihantar'));
   });
+  [$('#rsig'),$('#rsig2')].forEach(inkPad);
   $('#df').addEventListener('input',()=>{ if(!sure) return; sure=false; $('#warn').hidden=true; const ok=$('#df button.pri'); ok.textContent='OK'; ok.disabled=false }); // changed something: warn again
 }
 
@@ -1189,11 +1211,15 @@ async function formPdf(b){
   [[M,'TANDATANGAN PEMINJAM/PENERIMA'],[M+h2,'TANDATANGAN KETUA BAHAGIAN']].forEach(c=>{ fill(c[0],y-18,h2,18,.88); box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5); box(c[0],y-72,h2,54); box(c[0],y-92,h2,20); text('TARIKH :',c[0]+8,y-85,8.5); cs.push(`${c[0]+62} ${y-92} m ${c[0]+62} ${y-72} l S`) });
   if(sigOk(b.signature)){ const sg=await pdfJpeg(b.signature,true), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+(h2-ww)/2,y-69,ww,hh) }
   if(sigOk(b.signature2)){ const sg=await pdfJpeg(b.signature2,true), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+h2+(h2-ww)/2,y-69,ww,hh) }
-  text(dmy(b.created),M+68,y-85,9); y-=110;
+  text(dmy(b.created),M+68,y-85,9); if(sigOk(b.signature2)) text(dmy(b.created),M+h2+68,y-85,9); y-=110;
   need(120); bar('PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN',.5,17);
   [[M,'BAHAGIAN TEKNOLOGI MAKLUMAT'],[M+h2,'PENGAKUAN PEMINJAM/PENERIMA']].forEach(c=>{ box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5) }); y-=22;
-  ['NAMA :','TARIKH :','TANDATANGAN :'].forEach(l=>{ y-=22; [M,M+h2+8].forEach((x,k)=>{ text(l,x,y+4,8.5); hline(x+82,x+h2-12,y+2) }) });
-  y-=22; text('NOTA :',M,y+4,8.5); hline(M+82,M+CW,y+2);
+  const r=b.ret||{}, rdt=r.date?dmy(r.date)+(r.time?' '+r.time:''):'';
+  const rv=[[r.it,r.by],[rdt,rdt],['','']];
+  for(const [li,l] of ['NAMA :','TARIKH :','TANDATANGAN :'].entries()){ y-=li===2?30:22;
+    for(const [k,x] of [M,M+h2+8].entries()){ text(l,x,y+4,8.5); hline(x+82,x+h2-12,y+2); const v=rv[li][k]; if(v) text(String(v).slice(0,48),x+86,y+5,9);
+      if(li===2){ const sg=k?r.sigBy:r.sig; if(sigOk(sg)){ const im=await pdfJpeg(sg,true), hh=26, ww=Math.min(h2-110,hh*im.w/im.h); pic(im,x+88,y+3,ww,hh) } } } }
+  y-=22; text('NOTA :',M,y+4,8.5); hline(M+82,M+CW,y+2); if(r.nota) wrap(r.nota,CW-90,9)[0]&&text(wrap(r.nota,CW-90,9)[0],M+86,y+5,9);
   // assemble
   const parts=[]; const offs=[]; let len=0; const out=t=>{ parts.push(t); len+=t.length };
   const obj=(n,body)=>{ offs[n]=len; out(`${n} 0 obj\n${body}\nendobj\n`) };
@@ -1229,7 +1255,7 @@ function printForm(b){
   // same order and iPad No. as on the booking card
   const no=i=>devices().findIndex(d=>d.sn===(b.serials||[])[i])+1;
   const order=[...Array(+b.qty).keys()].sort((x,y)=>(no(x)||999)-(no(y)||999));
-  const r=b.ret||{}, rows=order.map((i,n)=>`<tr><td>${n+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle;font-weight:bold">${no(i)||''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
+  const r=b.ret||{}, rdt=r.date?dmy(r.date)+(r.time?' '+r.time:''):'', rows=order.map((i,n)=>`<tr><td>${n+1}</td><td>${esc((b.models||[])[i]||'iPad')}${(b.names||[])[i]?` (${esc(b.names[i])})`:''}</td><td style="text-align:center;vertical-align:middle;font-weight:bold">${no(i)||''}</td><td style="text-align:center;vertical-align:middle">${esc((b.serials||[])[i])}</td></tr>`).join('');
   $('#print').innerHTML=`<div class="borang">${head()}
   <div class="fl"><span>NAMA :</span><div>${esc(b.name)}</div></div><div class="fl"><span>JAWATAN :</span><div>${esc(b.jawatan)}</div></div>
   <div class="fl"><span>BAHAGIAN :</span><div>${esc(b.bahagian)}</div></div>
@@ -1243,11 +1269,11 @@ function printForm(b){
   <div>☐ <b>Tidak bersetuju</b></div><div class="fl"><span>Ulasan tidak Bersetuju :</span><div></div></div>
   <div style="break-inside:avoid"><table style="margin-top:12px"><tr><th colspan="2">TANDATANGAN PEMINJAM/PENERIMA</th><th colspan="2">TANDATANGAN KETUA BAHAGIAN</th></tr>
    <tr><td colspan="2" style="height:54px;text-align:center">${sigOk(b.signature)?`<img class="sigimg" src="${b.signature}" alt="">`:''}</td><td colspan="2" style="text-align:center">${sigOk(b.signature2)?`<img class="sigimg" src="${b.signature2}" alt="">`:''}</td></tr>
-   <tr><td style="width:70px">TARIKH :</td><td>${dmy(b.created)}</td><td style="width:70px">TARIKH :</td><td></td></tr></table>
+   <tr><td style="width:70px">TARIKH :</td><td>${dmy(b.created)}</td><td style="width:70px">TARIKH :</td><td>${sigOk(b.signature2)?dmy(b.created):''}</td></tr></table>
   <div class="bar grey" style="margin-top:12px">PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN</div>
   <table><tr><td style="width:50%;text-align:center">BAHAGIAN TEKNOLOGI MAKLUMAT</td><td style="text-align:center">PENGAKUAN PEMINJAM/PENERIMA</td></tr></table>
-  <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',r.it,r.by],['TARIKH',dmy(r.date)+(r.time?' '+r.time:''),dmy(r.date)+(r.time?' '+r.time:'')],['TANDATANGAN','','']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[1])}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${esc(x[2])}</div></div>`).join('')}</div>
-  <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div></div>`;
+  <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',esc(r.it),esc(r.by)],['TARIKH',esc(rdt),esc(rdt)],['TANDATANGAN',sigOk(r.sig)?`<img class="sigimg" src="${r.sig}" alt="">`:'',sigOk(r.sigBy)?`<img class="sigimg" src="${r.sigBy}" alt="">`:'']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[1]}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[2]}</div></div>`).join('')}</div>
+  <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div>`;
   Promise.all([...$('#print').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))).then(()=>window.print());
 }
 function csv(){
@@ -1289,6 +1315,7 @@ document.addEventListener('click',async e=>{
     else if(a==='start'){ S.session=el.dataset.s; gate() }
     else if(a==='closem') $('#modal').innerHTML='';
     else if(a==='agree'){ $('#modal').innerHTML=''; draft={name:(S.profile&&S.profile.name)||'',jawatan:'',bahagian:'',from:'',to:'',session:'',qty:'',purpose:''}; S.view='form'; render(); scrollTo(0,0) }
+    else if(a==='clearr'){ const c=$('#'+el.dataset.c); c.getContext('2d').clearRect(0,0,c.width,c.height); delete c.dataset.d }
     else if(a==='clearsig2'){const c=$('#sig2'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed2=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='clearsig'){const c=$('#sig'); c.getContext('2d').clearRect(0,0,c.width,c.height); signed=false; c.dispatchEvent(new Event('input',{bubbles:true}))}
     else if(a==='wa'){ if(S.user.staff&&b){ el.disabled=true; try{ await shareWhatsApp(b) } finally{ el.disabled=false } } }
