@@ -822,7 +822,7 @@ function formView(m){
   });
 }
 function pen(c){
-  const x=c.getContext('2d'); let down=false; signed=false; x.lineWidth=3; x.lineCap='round';
+  const x=c.getContext('2d'); let down=false; signed=false; x.lineWidth=3; x.lineCap='round'; x.strokeStyle='#1a3fb8'; // blue pen
   const pos=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
   c.onpointerdown=e=>{down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e))};
   c.onpointermove=e=>{if(down){x.lineTo(...pos(e)); x.stroke(); signed=true}};
@@ -1119,10 +1119,12 @@ async function viewForm(b){
 
 
 /* ---------- PDF of the form, to share by WhatsApp (built here, no library) ---------- */
-async function pdfJpeg(src){
+async function pdfJpeg(src,blue){
   const img=new Image(); img.src=src; await img.decode();
   const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
-  const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0);
+  const x=c.getContext('2d'); x.drawImage(img,0,0);
+  if(blue){ x.globalCompositeOperation='source-in'; x.fillStyle='#1a3fb8'; x.fillRect(0,0,c.width,c.height) } // old black signatures turn blue too
+  x.globalCompositeOperation='destination-over'; x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
   return {w:c.width,h:c.height,bin:atob(c.toDataURL('image/jpeg',.9).split(',')[1])};
 }
 async function formPdf(b){
@@ -1175,7 +1177,7 @@ async function formPdf(b){
   text('Ulasan tidak Bersetuju :',M,y-10,8.5); hline(M+100,M+CW,y-12); y-=28; hline(M,M+CW,y); y-=18;
   need(100); const h2=CW/2;
   [[M,'TANDATANGAN PEMINJAM/PENERIMA'],[M+h2,'TANDATANGAN KETUA BAHAGIAN']].forEach(c=>{ fill(c[0],y-18,h2,18,.88); box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5); box(c[0],y-72,h2,54); box(c[0],y-92,h2,20); text('TARIKH :',c[0]+8,y-85,8.5); cs.push(`${c[0]+62} ${y-92} m ${c[0]+62} ${y-72} l S`) });
-  if(sigOk(b.signature)){ const sg=await pdfJpeg(b.signature), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+(h2-ww)/2,y-69,ww,hh) }
+  if(sigOk(b.signature)){ const sg=await pdfJpeg(b.signature,true), hh=48, ww=Math.min(h2-12,hh*sg.w/sg.h); pic(sg,M+(h2-ww)/2,y-69,ww,hh) }
   text(dmy(b.created),M+68,y-85,9); y-=110;
   need(120); bar('PENGESAHAN PERALATAN DITERIMA DENGAN BAIK SEMASA DIKEMBALIKAN',.5,17);
   [[M,'BAHAGIAN TEKNOLOGI MAKLUMAT'],[M+h2,'PENGAKUAN PEMINJAM/PENERIMA']].forEach(c=>{ box(c[0],y-18,h2,18); ctext(c[1],c[0],h2,y-12,8.5) }); y-=22;

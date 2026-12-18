@@ -252,3 +252,5 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .meter{min-height:calc(100vh - 230px);min-height:calc(100dvh - 230px);justify-content:center;margin:0 auto;text-align:center}
 .loading.splash .meter{min-height:100vh;min-height:100dvh}
 .meter .face{text-align:center}
+
+.sigimg{filter:invert(15%) sepia(100%) saturate(5000%) hue-rotate(222deg) brightness(.95)}
