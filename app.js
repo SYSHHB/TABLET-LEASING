@@ -99,13 +99,13 @@ const approvedText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>Dimaklumkan bahawa permohonan peminjaman iPad anda telah <b>DILULUSKAN</b>. Butiran tempahan dan nombor iPad yang diperuntukkan adalah seperti di bawah.</p>
 <p>Sila ambil iPad di <b>Bahagian Teknologi Maklumat (IT)</b> pada <b>tarikh penggunaan yang ditempah</b> dan <b>bawa bersama borang yang telah dicetak</b>:</p>
 <ol><li>Buka sistem <b>iPad SYSHHB</b> melalui pautan di bawah dan pergi ke <b>Tempahan Saya</b>.</li>
-<li>Klik <b>Lihat borang</b> untuk menyemak Borang Penyerahan Peralatan Teknologi Maklumat (BTM-02), kemudian cetak borang tersebut.</li>
-<li>Bawa borang yang telah dicetak ke Bahagian IT pada hari pengambilan.</li></ol>
+<li>Klik <b>Cetak borang</b> untuk mencetak Borang Penyerahan Peralatan Teknologi Maklumat (BTM-02) yang mengandungi butiran tempahan dan nombor iPad anda.</li>
+<li>Serahkan borang yang telah dicetak kepada Bahagian IT pada hari pengambilan. IT akan menerima borang fizikal tersebut sebelum menyerahkan iPad kepada anda.</li></ol>
 <p><b>Makluman penting:</b> iPad hanya boleh diambil pada <b>tarikh tempahan</b> anda, bukan pada hari sebelumnya, kerana iPad yang sama mungkin telah ditempah oleh pengguna lain pada hari tersebut. Sila pulangkan iPad pada hari yang sama seperti yang dijadualkan.</p>
 <p>Sekian, terima kasih.</p>
 <p>Bahagian Teknologi Maklumat<br>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p>
 <hr>
-<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. The booking details and the iPads allocated to you are shown below. Before collection, please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>View form</b>, and print it. Please collect your iPad from the <b>IT Department</b> on your <b>booked date</b> and bring the <b>printed form</b> with you.<br><br><b>Important:</b> iPads may only be collected on the <b>booked date</b>, not on the day before, as the same devices may be reserved by other users. Please return them on the scheduled day. Thank you.</i></p>`;
+<p><i>Dear ${esc(name)},<br>Your iPad leasing request has been <b>APPROVED</b>. The booking details and the iPads allocated to you are shown below. Before collection, please open the <b>iPad SYSHHB</b> system, go to <b>My Bookings</b>, click <b>Print form</b> to print the handover form (BTM-02). Please collect your iPad from the <b>IT Department</b> on your <b>booked date</b> and bring the <b>printed form</b> with you.<br><br><b>Important:</b> iPads may only be collected on the <b>booked date</b>, not on the day before, as the same devices may be reserved by other users. Please return them on the scheduled day. Thank you.</i></p>`;
 // wording of the thank-you email after the iPads are returned
 const thanksText = name => `<p>Assalamualaikum dan Salam Sejahtera,</p>
 <p>${esc(name)},</p>
@@ -850,7 +850,7 @@ function waitText(b){
 }
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
-  let actions=admin?btn('print',t('print')):(canPrint(b)&&b.status!=='returned'?btn('showform',lang==='ms'?'📄 Lihat borang':'📄 View form'):'');
+  let actions=admin?btn('print',t('print')):(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):'');
   if(admin&&['approved','collected','returned'].includes(b.status))
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
@@ -1285,8 +1285,9 @@ function printForm(b){
 // read-only view for the borrower (no print)
 function showForm(b){
   const ms=lang==='ms';
-  $('#modal').innerHTML=`<div class="bg" style="align-items:flex-start;overflow:auto"><div class="box" style="max-width:780px;width:100%;margin:12px auto"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${ms?'Borang penyerahan':'Handover form'}</b><button id="vf-close">${t('close')}</button></div><div style="overflow-x:auto">${formHtml(b)}</div></div></div>`;
+  $('#modal').innerHTML=`<div class="bg" style="align-items:flex-start;overflow:auto"><div class="box" style="max-width:780px;width:100%;margin:12px auto"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${ms?'Borang penyerahan':'Handover form'}</b><span class="row"><button class="pri" id="vf-print">🖨 ${ms?'Cetak borang':'Print form'}</button><button id="vf-close">${t('close')}</button></span></div><div style="overflow-x:auto">${formHtml(b)}</div></div></div>`;
   $('#vf-close').onclick=()=>$('#modal').innerHTML='';
+  $('#vf-print').onclick=()=>printForm(b);
 }
 function csv(){
   const h=['id','status','reason','note','name','phone','dept','jawatan','bahagian','qty','purpose','from','session','start','to','end','serials','models','names'];
