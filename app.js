@@ -869,14 +869,60 @@ function mineView(m){
   const l=sorted(S.bookings.filter(b=>b.uid===S.user.uid&&!b.deleted));
   m.innerHTML=`<h2>${t('mine')}</h2>${l.map(b=>cardOf(b,false)).join('')||`<div class="card mut">${t('none')}</div>`}`;
 }
+/* ---------- reports and statistics ---------- */
+const MONTHS=['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
+function reportData(){
+  const by=S.rby||'from', ok=b=>!b.deleted&&!['rejected','cancelled'].includes(b.status);
+  const dateOf=b=>by==='from'?b.from:b.created;
+  const all=S.bookings.filter(b=>!b.deleted&&/^\d{4}-\d{2}-\d{2}$/.test(dateOf(b)||''));
+  const years=[...new Set(all.map(b=>dateOf(b).slice(0,4)).concat(today().slice(0,4)))].sort().reverse();
+  const y=S.ry&&years.includes(S.ry)?S.ry:years[0], mo=S.rm||'all';
+  const inYear=all.filter(b=>dateOf(b).startsWith(y)), scope=mo==='all'?inYear:inYear.filter(b=>dateOf(b).slice(5,7)===mo);
+  return {by,ok,dateOf,years,y,mo,all,inYear,scope};
+}
+function reportHtml(){
+  const R=reportData(), {ok,dateOf,y,mo}=R, ms=lang==='ms';
+  const cnt=l=>({n:l.length,q:l.reduce((a,b)=>a+(+b.qty||0),0)});
+  const valid=R.scope.filter(ok), tot=cnt(valid);
+  const st=k=>R.scope.filter(b=>b.status===k).length;
+  const bar=(v,max)=>`<div style="background:#e5efe6;border-radius:6px;height:10px;min-width:80px"><div style="background:#3f8a47;height:10px;border-radius:6px;width:${max?Math.round(100*v/max):0}%"></div></div>`;
+  const tbl=(head,rows)=>`<div class="tbl"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${head.length}" class="mut">${t('none')}</td></tr>`}</table></div>`;
+  const monthRows=(()=>{ const per=MONTHS.map((_,i)=>cnt(R.inYear.filter(b=>ok(b)&&dateOf(b).slice(5,7)===String(i+1).padStart(2,'0')))); const mx=Math.max(1,...per.map(x=>x.n));
+    return per.map((c,i)=>`<tr><td>${MONTHS[i]}</td><td style="text-align:center"><b>${c.n}</b></td><td style="text-align:center">${c.q}</td><td>${bar(c.n,mx)}</td></tr>`) })();
+  const dayRows=(()=>{ if(mo==='all') return null; const m=new Map(); valid.forEach(b=>{ const k=dateOf(b); (m.get(k)||m.set(k,[]).get(k)).push(b) });
+    const ks=[...m.keys()].sort(), mx=Math.max(1,...ks.map(k=>m.get(k).length));
+    return ks.map(k=>{ const c=cnt(m.get(k)); return `<tr><td>${dmy(k)}</td><td style="text-align:center"><b>${c.n}</b></td><td style="text-align:center">${c.q}</td><td>${bar(c.n,mx)}</td></tr>` }) })();
+  const people=new Map(); valid.forEach(b=>{ const k=b.email||b.name, o=people.get(k)||{name:b.name,email:b.email,dept:b.dept,n:0,q:0,last:''}; o.n++; o.q+=+b.qty||0; if(dateOf(b)>o.last) o.last=dateOf(b); people.set(k,o) });
+  const plist=[...people.values()].sort((a,b)=>b.n-a.n||b.q-a.q||String(a.name).localeCompare(b.name)); const pmax=Math.max(1,...plist.map(x=>x.n));
+  const depts=new Map(); valid.forEach(b=>{ const k=b.dept||'-', o=depts.get(k)||{n:0,q:0}; o.n++; o.q+=+b.qty||0; depts.set(k,o) });
+  const sel=(name,opts,cur)=>`<select data-rpt="${name}">${opts.map(o=>`<option value="${o[0]}" ${String(o[0])===String(cur)?'selected':''}>${o[1]}</option>`).join('')}</select>`;
+  return `<div class="card"><div class="row" style="margin-bottom:10px">
+    <label>${ms?'Tahun':'Year'} ${sel('ry',R.years.map(v=>[v,v]),y)}</label>
+    <label>${ms?'Bulan':'Month'} ${sel('rm',[['all',ms?'Semua bulan':'All months'],...MONTHS.map((n,i)=>[String(i+1).padStart(2,'0'),n])],mo)}</label>
+    <label>${ms?'Kira ikut':'Count by'} ${sel('rby',[['from',ms?'Tarikh pinjam':'Borrow date'],['created',ms?'Tarikh tempah':'Booking date']],R.by)}</label>
+    <button data-a="rptcsv">⬇ CSV</button></div>
+   <div class="row" style="gap:10px;margin-bottom:6px">${[[ms?'Tempahan':'Bookings',tot.n],[ms?'Jumlah iPad':'iPads',tot.q],[ms?'Menunggu':'Pending',st('pending')],[ms?'Diluluskan':'Approved',st('approved')],[ms?'Sedang dipinjam':'On loan',st('collected')],[ms?'Dipulangkan':'Returned',st('returned')],[ms?'Ditolak/Dibatal':'Rejected/Cancelled',st('rejected')+st('cancelled')]].map(x=>`<div class="card" style="margin:0;padding:8px 12px;text-align:center;min-width:92px"><div style="font-size:22px;font-weight:700;color:#2e6b34">${x[1]}</div><div class="mut" style="font-size:12px">${x[0]}</div></div>`).join('')}</div>
+   <p class="mut" style="margin:0">${ms?'Jumlah tempahan dan iPad tidak termasuk yang ditolak atau dibatalkan.':'Booking and iPad totals exclude rejected and cancelled bookings.'}</p></div>
+   <div class="card"><b>${ms?'Ikut bulan':'By month'} · ${y}</b>${tbl([ms?'Bulan':'Month',ms?'Tempahan':'Bookings','iPad',''],monthRows)}</div>
+   ${dayRows?`<div class="card"><b>${ms?'Ikut hari':'By day'} · ${MONTHS[+mo-1]} ${y}</b>${tbl([ms?'Tarikh':'Date',ms?'Tempahan':'Bookings','iPad',''],dayRows)}</div>`:`<p class="mut">${ms?'Pilih satu bulan untuk melihat laporan ikut hari.':'Pick a month to see the day-by-day report.'}</p>`}
+   <div class="card"><b>${ms?'Ikut peminjam':'By borrower'} · ${mo==='all'?y:MONTHS[+mo-1]+' '+y}</b>${tbl([ms?'Nama':'Name',ms?'Jabatan':'Department',ms?'Tempahan':'Bookings','iPad',ms?'Terakhir':'Last',''],plist.map(x=>`<tr><td>${esc(x.name)}<br><span class="mut" style="font-size:12px">${esc(x.email||'')}</span></td><td>${esc(deptName(x.dept))}</td><td style="text-align:center"><b>${x.n}</b></td><td style="text-align:center">${x.q}</td><td>${dmy(x.last)}</td><td>${bar(x.n,pmax)}</td></tr>`))}</div>
+   <div class="card"><b>${ms?'Ikut jabatan':'By department'}</b>${tbl([ms?'Jabatan':'Department',ms?'Tempahan':'Bookings','iPad'],[...depts.entries()].sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>`<tr><td>${esc(k==='-'?(ms?'(tiada maklumat)':'(not recorded)'):deptName(k))}</td><td style="text-align:center"><b>${v.n}</b></td><td style="text-align:center">${v.q}</td></tr>`))}</div>`;
+}
+function reportCsv(){
+  const R=reportData(), cell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const l=R.scope.filter(R.ok).sort((a,b)=>R.dateOf(a).localeCompare(R.dateOf(b)));
+  const h=['ID','Tarikh','Sesi','Nama','Email','Jabatan','Telefon','Bilangan iPad','Status','Ditempah pada'];
+  const rows=l.map(b=>[shown(b.id),R.dateOf(b),b.session,b.name,b.email,deptName(b.dept),b.phone,b.qty,b.status,b.at?stamp(b.at):''].map(cell).join(','));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+[h.join(','),...rows].join('\r\n')],{type:'text/csv'})); a.download=`laporan-ipad-${R.y}${R.mo==='all'?'':'-'+R.mo}.csv`; a.click();
+}
 function adminView(m){
   if(!S.user.staff) return;
   if(!S.user.admin && ['deleted','users'].includes(S.filter)) S.filter='active';
   const F={active:['pending','approved','collected'],pending:['pending'],collected:['collected'],all:null}[S.filter];
   const bin=S.bookings.filter(b=>b.deleted);
   const l=sorted(S.filter==='deleted'?bin:S.bookings.filter(b=>!b.deleted&&(!F||F.includes(b.status))));
-  m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua'],...(S.user.admin?[['deleted',`🗑 Dipadam (${bin.length})`],['users','👥 Pengguna']]:[])].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button>${'Notification' in window&&Notification.permission==='default'?'<button data-a="askn">🔔 Hidupkan notifikasi</button>':''}</div>
-   ${S.filter==='users'?usersHtml():l.map(b=>cardOf(b,true)).join('')||`<div class="card mut">${t('none')}</div>`}`;
+  m.innerHTML=`<h2>Admin</h2><div class="row" style="margin-bottom:12px">${[['active','Aktif'],['pending','Menunggu'],['collected','Dipinjam'],['all','Semua'],['report','📊 Laporan'],...(S.user.admin?[['deleted',`🗑 Dipadam (${bin.length})`],['users','👥 Pengguna']]:[])].map(x=>`<button data-a="filter" data-v="${x[0]}" class="${S.filter===x[0]?'pri':''}">${x[1]}</button>`).join('')}<button data-a="csv">⬇ CSV</button>${'Notification' in window&&Notification.permission==='default'?'<button data-a="askn">🔔 Hidupkan notifikasi</button>':''}</div>
+   ${S.filter==='users'?usersHtml():S.filter==='report'?reportHtml():l.map(b=>cardOf(b,true)).join('')||`<div class="card mut">${t('none')}</div>`}`;
 }
 function setView(m){
   if(!S.user.admin) return;
@@ -1198,6 +1244,7 @@ function csv(){
 }
 
 /* ---------- events ---------- */
+document.addEventListener('change',e=>{ const n=e.target.dataset&&e.target.dataset.rpt; if(!n) return; S[n]=e.target.value; render() });
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-a]'); if(!el) return;
   const a=el.dataset.a, b=S.bookings.find(x=>x.id===el.dataset.id);
@@ -1217,6 +1264,7 @@ document.addEventListener('click',async e=>{
     else if(a==='cancelprofile'){ S.editProfile=false; render() }
     else if(a==='view'){S.view=el.dataset.v; S.edit=false; render()}
     else if(a==='filter'){S.filter=el.dataset.v; render()}
+    else if(a==='rptcsv') reportCsv();
     else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
     else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else if(el.dataset.d<earliest()) warnSoon(el.dataset.d);
       else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
