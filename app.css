@@ -249,5 +249,6 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .profile .okrow{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:#1d2433;font-size:14px;cursor:pointer}
 .profile .okrow input{width:22px;height:22px;flex:none}
 
-.meter{min-height:72vh;justify-content:center;margin:0 auto;text-align:center}
+.meter{min-height:calc(100vh - 230px);min-height:calc(100dvh - 230px);justify-content:center;margin:0 auto;text-align:center}
+.loading.splash .meter{min-height:100vh;min-height:100dvh}
 .meter .face{text-align:center}
