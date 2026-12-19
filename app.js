@@ -668,19 +668,20 @@ function render(){
   const main=[['cal','📅',t('cal')],['mine','🧾',t('mine')],['rules','📋',t('rules')]], adm=S.user.staff?[['admin','🛠',t('admin')+(overdue().length?' ⏰'+overdue().length:'')],...(S.user.admin?[['set','⚙️',t('set')]]:[])]:[];
   const here=[...main,...adm].find(x=>x[0]===S.view);
   const links=(CFG.links||[]).filter(l=>/^https:\/\//.test(l[1])).map(l=>`<a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a>`).join('');
-  const dnow=new Date(), dtxt=dnow.toLocaleDateString(lang==='ms'?'ms-MY':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const dnow=new Date(), loc=lang==='ms'?'ms-MY':'en-GB';
+  const gTxt=dnow.toLocaleDateString(loc,{day:'numeric',month:'short',year:'numeric'}), gDay=dnow.toLocaleDateString(loc,{weekday:'short'});
+  const HM=['Muharram','Safar','Rabiulawal','Rabiulakhir','Jamadilawal','Jamadilakhir','Rejab','Syaaban','Ramadan','Syawal','Zulkaedah','Zulhijjah'];
+  let hTxt=''; try{ const p=Object.fromEntries(new Intl.DateTimeFormat('en-u-ca-islamic-umalqura',{day:'numeric',month:'numeric',year:'numeric'}).formatToParts(dnow).map(x=>[x.type,x.value])); hTxt=`${p.day} ${HM[(+p.month||1)-1]} ${String(p.year).replace(/\D/g,'')}H` }catch(_){}
   app.innerHTML=`${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
   <div class="wrap shell" id="wrap"><div class="shade" data-a="menu"></div>
    <nav class="nav"><div class="brand"><span class="mark"><img src="${CREST}" alt=""></span></div><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span><button data-a="profile" style="margin-top:8px">✏️ ${lang==='ms'?'Ubah maklumat saya':'Edit my details'}</button></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
     ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<div class="mob">${installBtn()}<button data-a="lang">🌐 ${lang==='ms'?'English':'Bahasa Melayu'}</button><button data-a="logout">↩ ${t('out')}</button></div><p>${t('dept')}</p></nav>
-   <div class="page"><header class="pghd"><div class="ph-row"><div class="ph-btns"><button class="burger" data-a="menu" aria-label="Menu">☰</button>${installBtn('desk')}<button class="lang-btn" data-a="lang" title="${lang==='ms'?'English':'Bahasa Melayu'}">${lang==='ms'?'EN':'BM'}</button><button class="icon-btn" data-a="logout" title="${t('out')}" aria-label="${t('out')}">⏻</button></div>
-    <div class="ph-title"><div class="ph-h">${t('title')}</div><div class="ph-sub">Sekolah Yayasan Sultan Haji Hassanal Bolkiah</div></div></div>
-    <div class="ph-dates"><div class="ph-card"><span class="ph-ic">📅</span><span class="ph-tx"><small>${lang==='ms'?'Tarikh hari ini':'Today'}</small><b>${esc(dtxt)}</b></span></div>
-     <div class="ph-card" data-a="profile" style="cursor:pointer" title="${lang==='ms'?'Ubah maklumat saya':'Edit my details'}"><span class="ph-ic">👤</span><span class="ph-tx"><small>${S.user.staff?esc(ROLE[S.user.role]||''):(lang==='ms'?'Pengguna':'User')}</small><b>${esc(S.user.name)}</b></span></div></div>
-    <div class="ph-clock" id="phclk">--:--:--</div></header>
+   <div class="page"><header class="pghd"><div class="ph-row"><img class="ph-logo" src="${CREST}" alt=""><div class="ph-title"><div class="ph-h">${t('title')}</div><div class="ph-sub">Sekolah Yayasan Sultan Haji Hassanal Bolkiah</div></div>
+    <div class="ph-btns"><button class="burger" data-a="menu" aria-label="Menu">☰</button>${installBtn('desk')}<button class="lang-btn" data-a="lang" title="${lang==='ms'?'English':'Bahasa Melayu'}">${lang==='ms'?'EN':'BM'}</button><button class="icon-btn" data-a="logout" title="${t('out')}" aria-label="${t('out')}">⏻</button></div></div>
+    <div class="ph-dates"><div class="ph-card"><small>${lang==='ms'?'Masihi':'Gregorian'} · ${esc(gDay)}</small><b>${esc(gTxt)}</b></div>
+     ${hTxt?`<div class="ph-card"><small>Hijri</small><b>${esc(hTxt)}</b></div>`:''}</div></header>
     <div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
   <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
-  clockTick();
   (S.loading?loadingView:S.failed?failView:S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
 }
 function clockTick(){ const e=document.getElementById('phclk'); if(!e) return; const n=new Date(), p=x=>String(x).padStart(2,'0'); e.textContent=p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds()); if(!clockTick.t) clockTick.t=setInterval(clockTick,1000) }
