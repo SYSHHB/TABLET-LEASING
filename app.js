@@ -1291,7 +1291,17 @@ function formHtml(b){
   <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:16px">${[['NAMA',esc(r.it),esc(r.by)],['TARIKH',esc(rdt),esc(rdt)],['TANDATANGAN',sigOk(r.sig)?`<img class="sigimg" src="${r.sig}" alt="">`:'',sigOk(r.sigBy)?`<img class="sigimg" src="${r.sigBy}" alt="">`:'']].map(x=>`<div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[1]}</div></div><div class="fl" style="grid-template-columns:115px 1fr;margin-top:10px"><span>${x[0]} :</span><div>${x[2]}</div></div>`).join('')}</div>
   <div class="fl" style="grid-template-columns:115px 1fr"><span>NOTA :</span><div>${esc(r.nota)}</div></div></div>`;
 }
-function printForm(b){
+// recolour a signature to blue as a real transparent PNG (no CSS filter, which prints with a grey box)
+async function blueSig(src){
+  if(!src) return src;
+  try{ const img=new Image(); img.src=src; await img.decode();
+    const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+    const x=c.getContext('2d'); x.drawImage(img,0,0); x.globalCompositeOperation='source-in'; x.fillStyle='#1a3fb8'; x.fillRect(0,0,c.width,c.height);
+    return c.toDataURL('image/png') }catch(e){ return src }
+}
+async function printForm(b){
+  b={...b,signature:await blueSig(b.signature),signature2:await blueSig(b.signature2)};
+  if(b.ret) b.ret={...b.ret,sig:await blueSig(b.ret.sig),sigBy:await blueSig(b.ret.sigBy)};
   const P=$('#print'); P.innerHTML=formHtml(b); P.classList.add('pm');
   const bo=P.querySelector('.borang'); bo.style.zoom=1; const h=bo.scrollHeight; P.classList.remove('pm');
   if(h>1030) bo.style.zoom=(1030/h).toFixed(3); // always one A4 page

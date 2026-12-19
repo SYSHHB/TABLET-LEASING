@@ -253,7 +253,6 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .loading.splash .meter{min-height:100vh;min-height:100dvh}
 .meter .face{text-align:center}
 
-.sigimg{filter:invert(15%) sepia(100%) saturate(5000%) hue-rotate(222deg) brightness(.95)}
 
 .sigs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:560px){.sigs{grid-template-columns:1fr}}
@@ -274,4 +273,4 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(max-width:520px){.howto>div{padding:8px;gap:8px}.howto b{width:24px;height:24px;font-size:13px}.howto span{font-size:12.5px}}
 
 /* logos: pure white background that disappears on paper, no box when printed in colour */
-#print img,.bhead img{mix-blend-mode:multiply;background:#fff;border:0;outline:0;box-shadow:none}
+#print img,.bhead img{border:0;outline:0;box-shadow:none}
