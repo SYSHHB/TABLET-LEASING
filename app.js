@@ -668,18 +668,22 @@ function render(){
   const main=[['cal','📅',t('cal')],['mine','🧾',t('mine')],['rules','📋',t('rules')]], adm=S.user.staff?[['admin','🛠',t('admin')+(overdue().length?' ⏰'+overdue().length:'')],...(S.user.admin?[['set','⚙️',t('set')]]:[])]:[];
   const here=[...main,...adm].find(x=>x[0]===S.view);
   const links=(CFG.links||[]).filter(l=>/^https:\/\//.test(l[1])).map(l=>`<a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a>`).join('');
-  app.innerHTML=`<header><button class="burger" data-a="menu" aria-label="Menu">☰</button><img src="${CREST}" alt="">
-   <b>${t('title')}<small>Sekolah Yayasan Sultan Haji Hassanal Bolkiah</small></b>
-   <span class="who" data-a="profile" title="${lang==='ms'?'Ubah maklumat saya':'Edit my details'}" style="cursor:pointer">${esc(S.user.name)}${S.user.staff?` <em>${ROLE[S.user.role]}</em>`:''}</span>
-   ${installBtn('desk')}<button class="desk" data-a="lang">${lang==='ms'?'EN':'BM'}</button><button class="desk" data-a="logout">${t('out')}</button></header>
-  ${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
-  <div class="wrap" id="wrap"><div class="shade" data-a="menu"></div>
-   <nav><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span><button data-a="profile" style="margin-top:8px">✏️ ${lang==='ms'?'Ubah maklumat saya':'Edit my details'}</button></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
+  const dnow=new Date(), dtxt=dnow.toLocaleDateString(lang==='ms'?'ms-MY':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  app.innerHTML=`${DEMO?'<div class="demo"><b>DEMO</b>: data disimpan dalam pelayar ini sahaja. Isi config.js untuk guna sebenar.</div>':''}
+  <div class="wrap shell" id="wrap"><div class="shade" data-a="menu"></div>
+   <nav class="nav"><div class="brand"><span class="mark"><img src="${CREST}" alt=""></span></div><div class="me"><b>${esc(S.user.name)}</b><span>${esc(S.user.email)}</span><button data-a="profile" style="margin-top:8px">✏️ ${lang==='ms'?'Ubah maklumat saya':'Edit my details'}</button></div><h6>${t('title')}</h6>${main.map(item).join('')}${adm.length?`<h6>${lang==='ms'?'Pentadbiran':'Administration'}</h6>${adm.map(item).join('')}`:''}
     ${links?`<h6>${lang==='ms'?'Sistem SYSHHB':'SYSHHB Systems'}</h6>${links}`:''}<div class="mob">${installBtn()}<button data-a="lang">🌐 ${lang==='ms'?'English':'Bahasa Melayu'}</button><button data-a="logout">↩ ${t('out')}</button></div><p>${t('dept')}</p></nav>
-   <div class="page"><div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
+   <div class="page"><header class="pghd"><div class="ph-row"><div class="ph-btns"><button class="burger" data-a="menu" aria-label="Menu">☰</button>${installBtn('desk')}<button class="lang-btn" data-a="lang" title="${lang==='ms'?'English':'Bahasa Melayu'}">${lang==='ms'?'EN':'BM'}</button><button class="icon-btn" data-a="logout" title="${t('out')}" aria-label="${t('out')}">⏻</button></div>
+    <div class="ph-title"><div class="ph-h">${t('title')}</div><div class="ph-sub">Sekolah Yayasan Sultan Haji Hassanal Bolkiah</div></div></div>
+    <div class="ph-dates"><div class="ph-card"><span class="ph-ic">📅</span><span class="ph-tx"><small>${lang==='ms'?'Tarikh hari ini':'Today'}</small><b>${esc(dtxt)}</b></span></div>
+     <div class="ph-card" data-a="profile" style="cursor:pointer" title="${lang==='ms'?'Ubah maklumat saya':'Edit my details'}"><span class="ph-ic">👤</span><span class="ph-tx"><small>${S.user.staff?esc(ROLE[S.user.role]||''):(lang==='ms'?'Pengguna':'User')}</small><b>${esc(S.user.name)}</b></span></div></div>
+    <div class="ph-clock" id="phclk">--:--:--</div></header>
+    <div class="crumb">${t('title')} <span>/</span> ${here?here[2]:t('book')}</div><main id="main"></main></div></div>
   <div class="tabs">${[...main,...adm].map(x=>item([x[0],x[1],x[0]==='mine'?(lang==='ms'?'Tempahan':'Bookings'):x[2]])).join('')}</div>`;
+  clockTick();
   (S.loading?loadingView:S.failed?failView:S.missing?setupView:{cal:calView,mine:mineView,rules:rulesView,admin:adminView,set:setView,form:formView}[S.view])($('#main'));
 }
+function clockTick(){ const e=document.getElementById('phclk'); if(!e) return; const n=new Date(), p=x=>String(x).padStart(2,'0'); e.textContent=p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds()); if(!clockTick.t) clockTick.t=setInterval(clockTick,1000) }
 /* ---------- loading meter ---------- */
 // real stages set the goal; the needle glides there and creeps a little while it waits
 const meter={shown:0,goal:12,timer:null};
@@ -688,7 +692,8 @@ function meterReset(){ meter.shown=0; meter.goal=12 }
 function meterHtml(){
   const ms=lang==='ms';
   return `<div class="meter" id="meter" role="progressbar" aria-label="${ms?'Memuatkan':'Loading'}" aria-valuemin="0" aria-valuemax="100">
-    <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div></div>`;
+    <div class="dial" id="mdial"><div class="face"><img src="${CREST}" alt=""><b id="mpct">0%</b></div></div>
+    <p class="sp-title">${t('title')}</p><p class="sp-sub">Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p><p class="sp-load">${ms?'Memuatkan…':'Loading…'}</p></div>`;
 }
 function meterPaint(){
   if(!$('#meter')){ clearInterval(meter.timer); meter.timer=null; return }
@@ -709,12 +714,15 @@ function setupView(m){
     : `<div class="card">Sistem belum sedia. Sila hubungi Bahagian Teknologi Maklumat.${S.user.admin?` <span class="mut">(Log masuk sebagai ${esc((CFG.store||{}).owner)} untuk persediaan.)</span>`:''}</div>`;
 }
 function loginScreen(app){
-  app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
-  ${DEMO?`<div style="text-align:left"><label>Nama</label><input id="dn" placeholder="Nama penuh"><label style="margin-top:8px">Email</label><input id="de" placeholder="nama@${CFG.emailDomain}">
-     <p><label><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label></p></div><button class="pri" data-a="demologin" style="width:100%">Log masuk (DEMO)</button>`
-   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>${(()=>{ let w=''; try{ w=localStorage.getItem('ipad-why')||'' }catch(_){} return w?`<p class="mut" style="font-size:11px;word-break:break-all;margin:8px 0 0">Sebab log masuk semula: ${esc(w)}</p>`:'' })()}`}
-  <p class="mut">${lang==='ms'?'Log masuk menggunakan email sekolah':'Sign in using your school email'} <b>(@${esc(CFG.emailDomain)})</b></p>
-  <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div>`;
+  const ms=lang==='ms';
+  const form=DEMO?`<div class="stack"><label class="fld"><span>Nama</span><input id="dn" placeholder="Nama penuh"></label><label class="fld"><span>Email</span><input id="de" placeholder="nama@${CFG.emailDomain}"></label>
+     <label class="chk"><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label><button class="pri" data-a="demologin">Log masuk (DEMO)</button></div>`
+   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>${(()=>{ let w=''; try{ w=localStorage.getItem('ipad-why')||'' }catch(_){} return w?`<p class="mut" style="font-size:11px;word-break:break-all;margin:8px 0 0">Sebab log masuk semula: ${esc(w)}</p>`:'' })()}`;
+  app.innerHTML=`<div class="auth"><div class="hero"><div class="brand"><span class="mark"><img src="${CREST}" alt=""></span><span>iPad SYSHHB</span></div>
+    <div><div class="hero-big">${ms?'Tempah iPad':'Book an iPad'}</div><div class="hero-tag">${ms?'Pilih tarikh, sesi dan hantar borang.':'Pick a date and session, then send the form.'}</div></div>
+    <p class="lead">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p></div>
+   <div class="auth-side"><div class="auth-card"><div><h2 class="auth-h">${t('title')}</h2><p class="mut">${ms?'Log masuk menggunakan email sekolah':'Sign in using your school email'} <b>(@${esc(CFG.emailDomain)})</b></p></div>
+    ${form}<p><button data-a="lang">${ms?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div></div></div>`;
 }
 function calView(m){
   const [y,mo]=S.month.split('-').map(Number), first=new Date(y,mo-1,1), n=new Date(y,mo,0).getDate();
