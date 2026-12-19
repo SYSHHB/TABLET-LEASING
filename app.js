@@ -232,6 +232,7 @@ function OneDriveStore(){
   let pca, account, me, ids={...CFG.store}, cb, timer, lastJson='', raw={data:[],control:[],decisions:[]};
   const cache={};
   const load = (src,hash) => new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.integrity=hash; s.crossOrigin='anonymous'; s.onload=ok; s.onerror=()=>no(new Error('Tidak dapat memuatkan '+src)); document.head.appendChild(s)});
+  const why=m=>{ try{ localStorage.setItem('ipad-why',new Date().toISOString().slice(11,16)+' '+m) }catch(_){} };
   const pending={}; // parallel requests share one token call
   function token(scopes){
     const k=scopes.join(' ');
@@ -242,11 +243,12 @@ function OneDriveStore(){
     catch(e){
       const needsPage = e instanceof msal.InteractionRequiredAuthError || /monitor_window_timeout|iframe/i.test((e.errorCode||'')+' '+e.message);
       if(!needsPage) throw e;
+      why('token: '+(e.errorCode||e.message));
       // go to the Microsoft page instead, at most once a minute so it can never loop
       let last=0; try{ last=+sessionStorage.getItem('ipad-reauth')||0 }catch(_){}
       if(Date.now()-last<60000) throw new Error('Log masuk Microsoft gagal. Log keluar dan log masuk semula. ('+(e.errorCode||e.message)+')');
       try{ sessionStorage.setItem('ipad-reauth',Date.now()) }catch(_){}
-      await pca.acquireTokenRedirect({scopes,account});
+      await pca.acquireTokenRedirect({scopes,account,loginHint:account.username});
       return new Promise(()=>{}); // the page is leaving
     }
   }
@@ -465,11 +467,18 @@ function OneDriveStore(){
       await load('https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js','sha256-gfwXqBycgiEx25vzo8tk/zWlCWuOawWe8YskOc6vBY8=');
       pca=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:'https://login.microsoftonline.com/'+CFG.tenantId,redirectUri},cache:{cacheLocation:'localStorage'}});
       await pca.initialize();
-      const r=await pca.handleRedirectPromise();
-      account=(r&&r.account)||pca.getAllAccounts()[0];
+      let r=null; try{ r=await pca.handleRedirectPromise() }catch(e){ why('redirect: '+(e.errorCode||e.message)) } // a stale sign-in attempt must never log the user out
+      const lastMail=(()=>{ try{ return localStorage.getItem('ipad-last')||'' }catch(_){ return '' } })();
+      const all=pca.getAllAccounts();
+      account=(r&&r.account)||all.find(a=>a.username.toLowerCase()===lastMail)||all[0];
+      if(!account&&lastMail){ // the cache was lost but the Microsoft session may still be alive: sign in again without asking
+        try{ const q=await pca.ssoSilent({scopes:SCOPES,loginHint:lastMail}); account=q.account }catch(e){ why('sso: '+(e.errorCode||e.message)) }
+      }
+      if(account) pca.setActiveAccount(account);
       if(!account) return authCb(me=null);
       const email=account.username.toLowerCase();
       if(!email.endsWith('@'+CFG.emailDomain)){ toast('Guna akaun @'+CFG.emailDomain); return authCb(me=null) }
+      try{ localStorage.setItem('ipad-last',email) }catch(_){}
       me={uid:email,email,name:account.name||email,owner:OWNERS.includes(email)};
       authCb(me);
     },
@@ -703,7 +712,7 @@ function loginScreen(app){
   app.innerHTML=`<div class="login card"><div class="lhead"><img src="${CREST}" alt=""></div><h2>${t('title')}</h2><p class="mut">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p>
   ${DEMO?`<div style="text-align:left"><label>Nama</label><input id="dn" placeholder="Nama penuh"><label style="margin-top:8px">Email</label><input id="de" placeholder="nama@${CFG.emailDomain}">
      <p><label><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label></p></div><button class="pri" data-a="demologin" style="width:100%">Log masuk (DEMO)</button>`
-   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>`}
+   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>${(()=>{ let w=''; try{ w=localStorage.getItem('ipad-why')||'' }catch(_){} return w?`<p class="mut" style="font-size:11px;word-break:break-all;margin:8px 0 0">Sebab log masuk semula: ${esc(w)}</p>`:'' })()}`}
   <p class="mut">${lang==='ms'?'Log masuk menggunakan email sekolah':'Sign in using your school email'} <b>(@${esc(CFG.emailDomain)})</b></p>
   <p><button data-a="lang">${lang==='ms'?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div>`;
 }
