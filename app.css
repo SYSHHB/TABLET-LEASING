@@ -274,3 +274,48 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 
 /* logos: pure white background that disappears on paper, no box when printed in colour */
 #print img,.bhead img{border:0;outline:0;box-shadow:none}
+
+/* ======== Helpdesk theme (same look as helpdesk.syayasan.edu.bn): green gradient page, glossy dark-green header, rounded cards ======== */
+@media screen{
+:root{--g:#146c2e;--g2:#1d8a3a;--bright:#33ac4d;--line:#dbe6d8;--bg:#f0f4ec;--ink:#13241a}
+body{color:var(--ink);background:linear-gradient(165deg,#f7fbef 0%,#e5f1df 55%,#d7ead3 100%) fixed;min-height:100vh}
+header{background:linear-gradient(180deg,#1f7a3a 0%,#14532d 55%,#0e3f22 100%);border:0;border-bottom:3px solid var(--yellow);box-shadow:inset 0 1px 0 #ffffff44,0 6px 18px #0b3d2040;color:#fff;border-radius:0 0 18px 18px;margin:0 8px;position:sticky;top:0}
+header b{color:#fff;font-size:18px;letter-spacing:.2px;text-shadow:0 1px 2px #0006}
+header small,header b small{color:var(--yellow)!important}
+header .who{color:#e3f3e3}header .who em{background:#ffffff26;color:var(--yellow)}
+header button{background:#ffffff1f;border-color:#ffffff44;color:#fff}
+header img{background:#fff;border-radius:50%;padding:2px;height:46px;box-shadow:0 2px 6px #0005}
+header .menu,header button.menu{color:#fff}
+.card,.stat,#modal .box{background:#fff;border:1px solid #d9e7d4;border-radius:16px;box-shadow:0 4px 16px #14532d14}
+.stat b{color:var(--g)}
+h2{color:#0e3f22}
+button{border-radius:10px;border-color:#cfdccb;transition:background .15s,transform .05s,box-shadow .15s}
+button:hover:not(:disabled){background:#f1f8ee}
+button:active:not(:disabled){transform:translateY(1px)}
+button.pri{background:linear-gradient(180deg,#2fa04d,#1d8a3a 60%,#16722f);border:1px solid #ffffff66;box-shadow:inset 0 1px 0 #ffffff66,0 3px 8px #14532d44;color:#fff}
+button.pri:hover:not(:disabled){background:linear-gradient(180deg,#38b158,#22963f 60%,#1a7f34)}
+input,select,textarea{border-radius:8px;border-color:#c9d9c5}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--g2);box-shadow:0 0 0 3px #1d8a3a33}
+nav{background:linear-gradient(180deg,#fbfdf6,#eef6ea);border-right:1px solid #d9e7d4}
+nav button.on,nav a.on{background:linear-gradient(135deg,#1f8a3b,#146c2e);color:#fff;box-shadow:0 3px 8px #14532d40}
+nav button:hover:not(.on),nav a:hover{background:#e3f1de}
+.cal .h{background:linear-gradient(180deg,#3bb956,#2a9b45);color:#fff;border-radius:6px}
+.tbl th{background:linear-gradient(180deg,#2fa04d,#1d8a3a);color:#fff}
+.demo{border-radius:0}
+/* sign-in page: green hero, white card with a gold-and-green stripe */
+body:has(.login){background:radial-gradient(900px 500px at 15% -10%,#3bb95655,transparent 60%),radial-gradient(700px 420px at 100% 0,#fdf03c33,transparent 60%),linear-gradient(165deg,#e9f5e4,#cfe6c9) fixed}
+.login{background:#fff;border:1px solid #d9e7d4;border-radius:20px;box-shadow:0 16px 40px #14532d30;position:relative;overflow:hidden}
+.login::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(90deg,#a8925a,#fdf03c,#33ac4d,#146c2e);z-index:1}
+.lhead{background:linear-gradient(160deg,#1f7a3a,#0e3f22);border-bottom:4px solid var(--yellow)}
+.login .lhead img{background:#fff;border-radius:50%;padding:6px;width:120px;box-shadow:0 6px 16px #0006}
+/* loading screen: dark green, white logo disc, yellow text */
+.loading.splash{background:radial-gradient(circle at 50% 35%,#1f7a3a 0%,#0e3f22 70%,#0a2e18 100%);color:var(--yellow)}
+.loading.splash img{background:#fff;border-radius:50%;padding:6px;box-shadow:0 8px 24px #0008}
+.loading.splash p,.loading.splash .meter *{color:var(--yellow)}
+}
+@media screen and (max-width:760px){
+header{margin:0 6px;border-radius:0 0 16px 16px;height:64px}
+header b{font-size:16px}
+nav{background:linear-gradient(180deg,#ffffff,#eaf4e6);border-top:1px solid #d9e7d4;box-shadow:0 -6px 18px #14532d1f}
+nav button.on{background:linear-gradient(135deg,#1f8a3b,#146c2e);color:#fff;border-radius:12px}
+}
