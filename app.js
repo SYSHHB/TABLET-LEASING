@@ -3,7 +3,7 @@
 // Microsoft's hidden sign-in frame loads this page too: leave the address untouched so the main page can read it
 if (window.parent !== window && /[#&?](code|error)=/.test(location.hash)) return;
 const CFG = window.APP_CONFIG, DEMO = !CFG.clientId;
-const CREST = (window.ASSETS||{}).crest || 'crest.png', JAWI = (window.ASSETS||{}).jawi || 'jawi.png';
+const CREST = (window.ASSETS||{}).crest || 'crest.png?v=13', JAWI = (window.ASSETS||{}).jawi || 'jawi.png?v=13';
 
 /* ---------- language ---------- */
 const T = {
