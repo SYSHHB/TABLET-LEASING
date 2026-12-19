@@ -718,11 +718,12 @@ function loginScreen(app){
   const ms=lang==='ms';
   const form=DEMO?`<div class="stack"><label class="fld"><span>Nama</span><input id="dn" placeholder="Nama penuh"></label><label class="fld"><span>Email</span><input id="de" placeholder="nama@${CFG.emailDomain}"></label>
      <label class="chk"><input type="checkbox" id="da"> Log masuk sebagai Admin (demo)</label><button class="pri" data-a="demologin">Log masuk (DEMO)</button></div>`
-   :`<button class="pri" data-a="login" style="width:100%">${t('signin')}</button>${(()=>{ let w=''; try{ w=localStorage.getItem('ipad-why')||'' }catch(_){} return w?`<p class="mut" style="font-size:11px;word-break:break-all;margin:8px 0 0">Sebab log masuk semula: ${esc(w)}</p>`:'' })()}`;
-  app.innerHTML=`<div class="auth"><div class="hero"><div class="brand"><span class="mark"><img src="${CREST}" alt=""></span><span>iPad SYSHHB</span></div>
-    <div><div class="hero-big">${ms?'Tempah iPad':'Book an iPad'}</div><div class="hero-tag">${ms?'Pilih tarikh, sesi dan hantar borang.':'Pick a date and session, then send the form.'}</div></div>
-    <p class="lead">Sekolah Yayasan Sultan Haji Hassanal Bolkiah<br>${t('dept')}</p></div>
-   <div class="auth-side"><div class="auth-card"><div><h2 class="auth-h">${t('title')}</h2><p class="mut">${ms?'Log masuk menggunakan email sekolah':'Sign in using your school email'} <b>(@${esc(CFG.emailDomain)})</b></p></div>
+   :`<button class="pri msbtn" data-a="login" style="width:100%"><svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>${t('signin')}</button>`;
+  app.innerHTML=`<div class="auth"><div class="hero"><div class="brand"><span class="mark"><img src="${CREST}" alt=""></span><span>${ms?'Sistem Peminjaman iPad SYSHHB':'SYSHHB IT iPad Lending System'}</span></div>
+    <div><div class="hero-big">${ms?'Peminjaman iPad':'iPad Lending'}</div><div class="hero-tag">${ms?'Mohon peminjaman iPad, pilih tarikh dan sesi, serta jejaki status permohonan anda.':'Request an iPad on loan, choose your date and session, and follow the status of your request.'}</div></div>
+    <p class="lead">${ms?'Mohon peminjaman iPad, pilih tarikh dan sesi, serta jejaki status permohonan anda.':'Request an iPad on loan, choose your date and session, and follow the status of your request.'}</p></div>
+   <div class="auth-side"><div class="auth-card"><div><h2 class="auth-h">${ms?'Selamat datang':'Welcome'}</h2><p class="mut sub">${ms?'Log masuk untuk meneruskan':'Sign in to continue'}</p></div>
+    <p class="mut" translate="no">${ms?'Gunakan akaun sekolah anda':'Use your school account'} (@${esc(CFG.emailDomain)}) ${ms?'untuk memohon dan menguruskan peminjaman iPad.':'to request and manage iPad loans.'}</p>
     ${form}<p><button data-a="lang">${ms?'English':'Bahasa Melayu'}</button></p>${installBtn()}</div></div></div>`;
 }
 function calView(m){
