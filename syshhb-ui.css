@@ -545,3 +545,4 @@ html[data-app="ipad"] body .tabs>button.on>span:first-child{filter:none;opacity:
 }
 html:root:root:root body #gate .ml-card p.sub{font-size:17px !important;margin:4px 0 0 !important;color:var(--u-muted) !important}
 html:root:root:root body #gate .ml-card .auth-h{font-size:24px !important}
+html:root body :is(#login,#msLogin,#authOverlay,#gate):is(#login,#msLogin,#authOverlay,#gate) .ld-sub{display:none !important}

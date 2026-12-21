@@ -270,7 +270,7 @@
   /* ---- One loading screen for every site (Portal, Helpdesk, iPad Leasing get the same one the others use) ---- */
   (function () {
     var app = document.documentElement.getAttribute("data-app");
-    var TITLES = { portal: "SYSHHB IT Portal", helpdesk: "SYSHHB IT Helpdesk", ipad: "SYSHHB IT iPad Leasing" };
+    var TITLES = { portal: "SYSHHB IT Portal", helpdesk: "SYSHHB IT Helpdesk" };
     if (!TITLES[app]) return;
     var logo = "syshhb-crest.webp";
     var sp = document.createElement("div");
