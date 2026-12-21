@@ -270,7 +270,7 @@
   /* ---- One loading screen for every site (Portal, Helpdesk, iPad Leasing get the same one the others use) ---- */
   (function () {
     var app = document.documentElement.getAttribute("data-app");
-    var TITLES = { portal: "SYSHHB IT Portal", helpdesk: "SYSHHB IT Helpdesk" };
+    var TITLES = { portal: "SYSHHB IT Portal", helpdesk: "SYSHHB IT Helpdesk", ipad: "SYSHHB IT iPad Leasing" };
     if (!TITLES[app]) return;
     var logo = "syshhb-crest.webp";
     var sp = document.createElement("div");
@@ -283,6 +283,7 @@
     function ready() {
       if (document.readyState !== "complete") return false;
       if (app === "portal") return !!document.querySelector("main, .grid, .cards, #app *");
+      if (app === "ipad") return !!document.querySelector(".auth") || (!!document.querySelector("#wrap") && !document.getElementById("meter"));
       return !!document.querySelector(".auth, #wrap, nav.nav, .shell");
     }
     var iv = setInterval(function () {

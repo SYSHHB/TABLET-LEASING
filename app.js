@@ -697,7 +697,7 @@ function meterHtml(){
     <p class="sp-title">${t('title')}</p><p class="sp-sub">Sekolah Yayasan Sultan Haji Hassanal Bolkiah</p><p class="sp-load">${ms?'Memuatkan…':'Loading…'}</p></div>`;
 }
 function meterPaint(){
-  if(!$('#meter')){ clearInterval(meter.timer); meter.timer=null; return }
+  if(!$('#mdial')){ clearInterval(meter.timer); meter.timer=null; return }
   const cap=meter.goal>=100?100:Math.min(96,meter.goal+18);
   meter.shown=Math.min(cap, meter.shown + (meter.shown<meter.goal ? Math.max(1,(meter.goal-meter.shown)/6) : 0.15));
   const n=Math.floor(meter.shown);
@@ -705,7 +705,7 @@ function meterPaint(){
   $('#mdial').style.setProperty('--p',n);
 }
 function meterRun(){ meterPaint(); if(!meter.timer && $('#meter')) meter.timer=setInterval(meterPaint,60) }
-function loadingView(m){ m.innerHTML=meterHtml(); meterRun() }
+function loadingView(m){ m.innerHTML='<div id="meter" hidden></div>' } // the shared loading screen (syshhb-ui.js) covers this wait
 function failView(m){
   m.innerHTML=`<div class="card"><p>${lang==='ms'?'Data tidak dapat dimuatkan.':'The data could not be loaded.'}<br><span class="mut">${esc(S.failed)}</span></p><button class="pri" data-a="reload">🔄 ${lang==='ms'?'Cuba semula':'Try again'}</button></div>`;
 }
@@ -1444,7 +1444,7 @@ function alertNew(){ // staff: tell them when a new booking arrives while the ap
 }
 
 // the first screen, while the sign-in is being checked
-$('#app').innerHTML=`<div class="loading splash" role="status">${meterHtml()}</div>`; meterRun();
+$('#app').innerHTML=''; // the shared loading screen (syshhb-ui.js) is already showing
 
 Promise.resolve(store.init(u=>{
   if(unwatch){unwatch(); unwatch=null}
