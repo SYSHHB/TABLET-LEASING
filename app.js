@@ -881,6 +881,12 @@ function waitText(b){
     : b.status==='approved' && !canPrint(b) ? (ms?'Diluluskan. Menunggu IT menetapkan iPad.':'Approved. Waiting for IT to assign your iPad.') : '';
   return msg ? `<br><span class="note">⏳ ${msg}</span>` : '';
 }
+/* Early handover: only from the last working day before the booking (Saturday booking -> Thursday, Monday booking -> Saturday) */
+function earlyFrom(from){
+  let d=addDays(from,-1), n=0;
+  while(isClosed(d) && n++<14) d=addDays(d,-1);
+  return d;
+}
 function cardOf(b,admin){
   const btn=(a,l,c='')=>`<button class="${c}" data-a="${a}" data-id="${esc(b.id)}">${l}</button>`;
   let actions=admin&&['approved','collected'].includes(b.status)?btn('print',t('print')):(admin?'':(canPrint(b)&&b.status!=='returned'?btn('print',lang==='ms'?'🖨 Cetak borang':'🖨 Print form'):''));
@@ -888,7 +894,7 @@ function cardOf(b,admin){
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
-    if(b.status==='approved') actions+=(b.from<=today()?btn('collect','📤 Serah iPad','pri'):btn('collect-early','⏩ Serah iPad Awal')+`<span class="mut" style="flex-basis:100%">📅 Tarikh tempahan: ${dmy(b.from)} · Serahan lebih awal boleh dibuat oleh admin dengan sebab yang direkodkan.</span>`)+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
+    if(b.status==='approved') actions+=(b.from<=today()?btn('collect','📤 Serah iPad','pri'):(today()>=earlyFrom(b.from)?btn('collect-early','⏩ Serah iPad Awal')+`<span class="mut" style="flex-basis:100%">📅 Tarikh tempahan: ${dmy(b.from)} · Serahan awal dibenarkan satu hari bekerja sebelum tarikh tempahan, dengan sebab yang direkodkan.</span>`:`<button disabled title="Serahan awal bermula ${dmy(earlyFrom(b.from))}" style="opacity:.5">⏩ Serah iPad Awal</button><span class="mut" style="flex-basis:100%">📅 Tarikh tempahan: ${dmy(b.from)} · Serahan awal hanya boleh bermula pada ${dmy(earlyFrom(b.from))} (satu hari bekerja sebelum).</span>`))+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
     if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'');
     actions+=btn('note','📝 Nota');
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
@@ -1400,7 +1406,10 @@ document.addEventListener('click',async e=>{
       await store.update(b.id,{deleted:null}); toast('Dipulihkan') }
     else if(a==='purge') dialog('Padam kekal',`<p><b>${esc(shown(b.id))}</b><br><b style="color:#b42318">Tindakan ini tidak boleh dibatalkan.</b></p>`,()=>store.purge(b.id));
     else if(a==='collect'){ if(b.from>today()) return toast('Tarikh tempahan: '+dmy(b.from)+'. Gunakan butang "Serah iPad Awal".'); collect(b) }
-    else if(a==='collect-early'){ if(b.from<=today()) collect(b); else collect(b,true) }
+    else if(a==='collect-early'){
+      if(b.from<=today()) collect(b);
+      else if(today()<earlyFrom(b.from)) return toast('Serahan awal hanya boleh bermula pada '+dmy(earlyFrom(b.from))+'.');
+      else collect(b,true) }
     else if(a==='upform') uploadForm(b);
     else if(a==='viewform') await viewForm(b);
     else if(a==='return') giveBack(b);
