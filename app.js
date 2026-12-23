@@ -143,6 +143,15 @@ const level = f => f===0?'full':f<=S.settings.total*0.3?'few':'ok';
 const when = b => `${dmy(b.from)}, ${b.session?sName(b.session)+' ':''}(${b.start}–${b.end})`;
 const NOWORK = [0,5]; // Sunday, Friday: never bookable
 const noWork = d => NOWORK.includes(parse(d).getDay());
+const ymOf = d => d.slice(0,7);
+const prevYm = ym => { const [y,m]=ym.split('-').map(Number); return m===1?`${y-1}-12`:`${y}-${pad(m-1)}`; };
+const nextYm = ym => { const [y,m]=ym.split('-').map(Number); return m===12?`${y+1}-01`:`${y}-${pad(m+1)}`; };
+/* users: this month only; next month opens 2 days before it starts. Admins see every month. */
+function monthOpen(ym){
+  if(S.user&&S.user.admin) return true;
+  const cur=ymOf(today()); if(ym<=cur) return ym===cur;
+  return ym===nextYm(cur) && today()>=addDays(ym+'-01',-2);
+}
 const holidays = () => S.settings.holidays||[];
 const holiday = d => holidays().find(h=>h.d===d);
 const isClosed = d => noWork(d) || !!holiday(d) || S.settings.closed.includes(d) || (!(S.settings.opened||[]).includes(d) && S.settings.offDays.includes(parse(d).getDay()));
@@ -747,9 +756,9 @@ function calView(m){
   m.innerHTML=`<h2 style="margin-bottom:4px">${lang==='ms'?'Pilih tarikh':'Pick a date'}</h2>
 ${(()=>{const ms=lang==='ms'; const st=ms?[['Pilih tarikh','Tekan tarikh pada kalendar di bawah.'],['Pilih sesi','Pagi, Petang atau Sepanjang Hari.'],['Baca tatacara','Baca sehingga habis, kemudian tekan OK.'],['Isi dan hantar borang','Isi maklumat, tandatangan, kemudian hantar.']]:[['Pick a date','Tap a date on the calendar below.'],['Choose a session','Morning, Afternoon or Full Day.'],['Read the rules','Read to the end, then tap OK.'],['Fill in and submit','Fill in the details, sign, then submit.']];
   return `<div class="howto">${st.map((x,i)=>`<div><b>${i+1}</b><span><strong>${x[0]}</strong><br>${x[1]}</span></div>`).join('')}</div><p class="mut howtip">ℹ️ ${ms?`Tempah sekurang-kurangnya ${leadDays()} hari bekerja lebih awal. Hari Jumaat, Ahad dan cuti umum tidak boleh ditempah. Jumlah iPad: <b>${S.settings.total}</b>.`:`Book at least ${leadDays()} working days ahead. Fridays, Sundays and public holidays cannot be booked. Total iPads: <b>${S.settings.total}</b>.`}</p>`})()}
-  ${S.user.admin?editBar():''}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><button data-a="month" data-n="-1">‹</button>
-   <b>${first.toLocaleDateString(loc,{month:'long',year:'numeric'})}</b><button data-a="month" data-n="1">›</button></div><div class="cal">${cells}</div>
-   <p class="mut">🟩 ${lang==='ms'?'Banyak':'Plenty'} &nbsp; 🟨 ${lang==='ms'?'Hampir habis':'Few left'} &nbsp; 🟥 ${t('full')} &nbsp; ⬜ ${lang==='ms'?'Tidak dibuka':'Not open'}<br>${lang==='ms'?'Tempahan paling awal':'Earliest booking'}: <b>${dmy(min)}</b></p></div>`;
+  ${S.user.admin?editBar():''}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><button data-a="month" data-n="-1" ${monthOpen(prevYm(S.month))?'':'disabled'}>‹</button>
+   <b>${first.toLocaleDateString(loc,{month:'long',year:'numeric'})}</b><button data-a="month" data-n="1" ${monthOpen(nextYm(S.month))?'':'disabled'}>›</button></div><div class="cal">${cells}</div>
+   ${S.user.admin?'':`<p class="mut" style="margin:0 0 8px">${lang==='ms'?'Bulan depan dibuka 2 hari sebelum bulan baru bermula.':'Next month opens 2 days before the new month starts.'}</p>`}<p class="mut">🟩 ${lang==='ms'?'Banyak':'Plenty'} &nbsp; 🟨 ${lang==='ms'?'Hampir habis':'Few left'} &nbsp; 🟥 ${t('full')} &nbsp; ⬜ ${lang==='ms'?'Tidak dibuka':'Not open'}<br>${lang==='ms'?'Tempahan paling awal':'Earliest booking'}: <b>${dmy(min)}</b></p></div>`;
 }
 function editBar(){
   if(!S.edit) return `<p style="margin-top:0" class="row"><button data-a="edit">✏️ Edit tarikh boleh tempah</button><button data-a="hol">🎌 Cuti umum${holidays().length?` (${holidays().length})`:''}</button></p>`;
@@ -854,7 +863,7 @@ function formView(m){
     const v=Object.fromEntries(new FormData(f)); Object.assign(draft,v);
     const soon = !!draft.from && draft.from<earliest();
     draft.to=draft.from; [draft.start,draft.end]=draft.session?sTime(draft.session):['',''];
-    const problem = soon ? soonText() : draft.from&&holiday(draft.from) ? t('pubhol')+': '+holiday(draft.from).name : draft.from&&isClosed(draft.from) ? t('closed') : '';
+    const problem = draft.from&&!monthOpen(ymOf(draft.from)) ? (lang==='ms'?'Bulan ini belum dibuka untuk tempahan':'This month is not open for booking yet') : soon ? soonText() : draft.from&&holiday(draft.from) ? t('pubhol')+': '+holiday(draft.from).name : draft.from&&isClosed(draft.from) ? t('closed') : '';
     const chosen = !!(draft.from&&draft.session);
     const free = chosen&&!problem ? freeRange(S.days,draft.from,draft.to,draft.start,draft.end) : 0;
     f.qty.max=free||1;
@@ -1399,7 +1408,7 @@ document.addEventListener('click',async e=>{
     else if(a==='view'){S.view=el.dataset.v; S.edit=false; render()}
     else if(a==='filter'){S.filter=el.dataset.v; render()}
     else if(a==='rptcsv') reportCsv();
-    else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
+    else if(a==='month'){ if(el.disabled) return; const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
     else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else if(el.dataset.d<earliest()) warnSoon(el.dataset.d);
       else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
     else if(a==='hol') holView();
