@@ -327,7 +327,7 @@ function OneDriveStore(){
     return {from:f.from,to:f.from,session:f.session,start,end,qty};
   }
   const personal=p=>({name:text(p.name,80),phone:text(p.phone,20),dept:text(p.dept,30),jawatan:text(p.jawatan,80),bahagian:text(p.bahagian,80),purpose:text(p.purpose,300),signature:sigOk(p.signature)?p.signature:'',signature2:sigOk(p.signature2)?p.signature2:''});
-  const IT_FIELDS=['reminded','form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet'];
+  const IT_FIELDS=['reminded','form','status','reason','note','serials','models','names','collectedOn','deleted','approvedBy','sealedRet','earlyHandover','earlyReason','earlyBy'];
   const itFields=d=>{
     const o={}; IT_FIELDS.forEach(k=>{ if(d[k]!==undefined) o[k]=d[k] });
     if(o.status && !['pending','approved','rejected','collected','returned','cancelled'].includes(o.status)) delete o.status;
@@ -888,7 +888,7 @@ function cardOf(b,admin){
     actions+=(b.form?btn('viewform','📄 Lihat borang'):'')+btn('upform',b.form?'📎 Ganti borang':'📎 Muat naik borang',b.form?'':'pri');
   if(admin){
     if(b.status==='pending') actions+=btn('approve','✔ Luluskan','pri')+btn('reject','✖ Tolak','red');
-    if(b.status==='approved') actions+=(b.from===today()?btn('collect','📤 Serah iPad','pri'):`<button disabled title="Hanya pada ${dmy(b.from)}" style="opacity:.5">📤 Serah iPad</button><span class="mut" style="flex-basis:100%">🔒 Serah iPad hanya pada ${dmy(b.from)}</span>`)+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
+    if(b.status==='approved') actions+=(b.from<=today()?btn('collect','📤 Serah iPad','pri'):btn('collect-early','⏩ Serah iPad Awal')+`<span class="mut" style="flex-basis:100%">📅 Tarikh tempahan: ${dmy(b.from)} · Serahan lebih awal boleh dibuat oleh admin dengan sebab yang direkodkan.</span>`)+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'')+btn('assign',b.serials&&b.serials.length?'📱 Tukar iPad':'📱 Pilih iPad')+btn('reject','Batal','red');
     if(b.status==='collected') actions+=btn('return','📥 Terima pulangan','pri')+(b.serials&&b.serials.length?btn('wa','💬 WhatsApp'):'');
     actions+=btn('note','📝 Nota');
     if(b.status!=='collected' && S.user.admin) actions+=btn('del','🗑 Padam','red');
@@ -896,7 +896,7 @@ function cardOf(b,admin){
   } else if(['pending','approved'].includes(b.status)) actions+=btn('cancel',t('cancelB'),'red');
   return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(shown(b.id))} · ${+b.qty} × iPad</b>${badge(b)}</div>${admin&&b.status==='pending'&&b.at&&waitedH(b)>=remindHours()?`<div style="color:#b45309;font-weight:700;margin-top:4px">⏰ ${lang==='ms'?'Menunggu keputusan':'Waiting'} ${esc(waitedText(b))}</div>`:''}
    <p>${esc(when(b))}${b.at?`<br><span class="mut">🕒 ${lang==='ms'?'Ditempah':'Booked'}: ${esc(stamp(b.at))}</span>`:''}${b.ret&&b.ret.date?`<br><span class="mut">📥 ${lang==='ms'?'Dipulangkan':'Returned'}: ${esc(dmy(b.ret.date))}${b.ret.time?' '+esc(b.ret.time):''}${admin&&b.ret.it?`<br>👤 ${lang==='ms'?'Diterima oleh (IT)':'Received by (IT)'}: ${esc(b.ret.it)} · ${lang==='ms'?'Dipulangkan oleh':'Returned by'}: ${esc(b.ret.by||'')}`:''}${admin&&b.ret.nota?`<br>📝 ${esc(b.ret.nota)}`:''}</span>`:''}<br>${admin?`<b>${esc(b.name)}</b> · ${esc(b.jawatan)} · ${esc(b.bahagian)}${b.phone||b.dept?`<br>${b.dept?esc(deptName(b.dept)):''}${b.phone?` · 📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g,''))}">${esc(b.phone)}</a>`:''}`:''}<br>`:''}<span class="mut">${esc(b.purpose)}</span>
-   ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">📌 ${lang==='ms'?'Diluluskan. Sila ambil iPad pada '+dmy(b.from)+' dan bawa borang yang telah dicetak.':'Approved. Please collect your iPad on '+dmy(b.from)+' and bring the printed form.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
+   ${b.serials&&b.serials.length?ipadTable(b.serials):''}${b.reason?`<br><span class="mut">Sebab: ${esc(b.reason)}</span>`:''}${admin&&b.earlyHandover?`<br><span class="note">⏩ Serahan awal pada ${esc(dmy(b.collectedOn||''))}${b.earlyReason?' · '+esc(b.earlyReason):''}</span>`:''}${b.warn&&b.warn.length?`<br><b style="color:#b42318">⚠️ ${b.warn.map(esc).join(' · ')}</b>`:''}${b.note?`<br><span class="note">📝 Nota IT: ${esc(b.note)}</span>`:''}${b.form&&!b.deleted?`<br><span class="mut">✅ ${lang==='ms'?'Borang bertandatangan telah dimuat naik':'Signed form uploaded'} ${dmy(b.form.on)}</span>`:''}${!admin?waitText(b):''}${!admin&&canPrint(b)&&b.status==='approved'?`<br><span class="note">📌 ${lang==='ms'?'Diluluskan. Sila ambil iPad pada '+dmy(b.from)+' dan bawa borang yang telah dicetak.':'Approved. Please collect your iPad on '+dmy(b.from)+' and bring the printed form.'}</span>`:''}${b.deleted?`<br><span class="mut">Dipadam ${dmy(b.deleted.on)} oleh ${esc(b.deleted.by)}</span>`:''}</p><div class="row">${actions}</div></div>`;
 }
 // each iPad with its number, lowest first
 const ipadRows = sns => sns.map(sn=>[devices().findIndex(d=>d.sn===sn)+1||'-', sn]).sort((a,b)=>(+a[0]||999)-(+b[0]||999));
@@ -1090,11 +1090,14 @@ function approve(b){ // also used to set or change the iPads of an approved book
       return decideAndTell(b,{status:'approved',approvedBy:S.user.email,note:f.get('n').trim(),...ipads},false,'Tempahan iPad diluluskan: '+shown(b.id),f) });
   countPicked(b);
 }
-function collect(b){
+function collect(b,early){
   const taken=takenBy(b);
-  dialog('Serah iPad · '+esc(shown(b.id)),pickerHtml(b,taken),async f=>{
+  const warn=early?`<div style="background:#fff7e6;border:1px solid #f0c36d;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px">⏩ <b>Serahan lebih awal</b><br>Tarikh tempahan: <b>${dmy(b.from)}</b>. iPad akan dikeluarkan pada <b>${dmy(today())}</b>. Sila nyatakan sebab; ia akan direkodkan pada tempahan ini.</div>
+    <label>Sebab serahan awal</label><input name="why" maxlength="200" required placeholder="Contoh: Persediaan awal untuk mesyuarat" style="width:100%;margin-bottom:10px">`:'';
+  dialog((early?'Serah iPad Awal · ':'Serah iPad · ')+esc(shown(b.id)),warn+pickerHtml(b,taken),async f=>{
     const ipads=picked(b,taken,f); if(!ipads) return false;
-    await store.update(b.id,{status:'collected',...ipads,collectedOn:today()});
+    const extra=early?{earlyHandover:true,earlyReason:String(f.get('why')||'').trim().slice(0,200),earlyBy:S.user.email}:{};
+    await store.update(b.id,{status:'collected',...ipads,collectedOn:today(),...extra});
   });
   countPicked(b);
 }
@@ -1396,7 +1399,8 @@ document.addEventListener('click',async e=>{
       if(['pending','approved'].includes(b.status) && freeRange(S.days,b.from,b.to,b.start,b.end)<b.qty) return toast('Tidak boleh pulihkan: unit iPad untuk sesi ini sudah penuh.');
       await store.update(b.id,{deleted:null}); toast('Dipulihkan') }
     else if(a==='purge') dialog('Padam kekal',`<p><b>${esc(shown(b.id))}</b><br><b style="color:#b42318">Tindakan ini tidak boleh dibatalkan.</b></p>`,()=>store.purge(b.id));
-    else if(a==='collect'){ if(b.from!==today()) return toast('Serah iPad hanya boleh pada '+dmy(b.from)); collect(b) }
+    else if(a==='collect'){ if(b.from>today()) return toast('Tarikh tempahan: '+dmy(b.from)+'. Gunakan butang "Serah iPad Awal".'); collect(b) }
+    else if(a==='collect-early'){ if(b.from<=today()) collect(b); else collect(b,true) }
     else if(a==='upform') uploadForm(b);
     else if(a==='viewform') await viewForm(b);
     else if(a==='return') giveBack(b);
