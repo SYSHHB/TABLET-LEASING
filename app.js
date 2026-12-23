@@ -7,10 +7,10 @@ const CREST = (window.ASSETS||{}).crest || 'crest.png?v=13', JAWI = (window.ASSE
 
 /* ---------- language ---------- */
 const T = {
- ms:{title:'iPad SYSHHB',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
+ ms:{title:'iPad SYSHHB',dept:'Bahagian Teknologi Maklumat',cal:'Kalendar',mine:'Tempahan Saya',rules:'Tatacara',admin:'Admin',set:'Tetapan',out:'Log keluar',signin:'Log masuk dengan Microsoft',book:'Tempah iPad',total:'Jumlah iPad',freeNow:'Boleh ditempah',myAct:'Tempahan aktif saya',free:'kosong',full:'Penuh',closed:'Tutup',nowork:'Tidak bekerja',pubhol:'Cuti Umum',soon:'—',pick:'Pilih tarikh pada kalendar.',ok:'OK, saya faham dan setuju',read:'Sila baca sampai habis untuk teruskan.',cancel:'Batal',close:'Tutup',
      from:'Tarikh penggunaan',to:'Tarikh pemulangan',start:'Masa mula',end:'Masa pulang',qty:'Berapa unit iPad',purpose:'Tujuan penggunaan',name:'NAMA',job:'JAWATAN',div:'BAHAGIAN',avail:'unit tersedia untuk masa ini',submit:'Hantar tempahan',sent:'Tempahan dihantar. Menunggu kelulusan Bahagian IT.',none:'Tiada rekod.',print:'Cetak borang',cancelB:'Batalkan',sign:'Tandatangan peminjam (lukis dalam kotak)',clear:'Padam tandatangan',
      pending:'Menunggu',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan',collected:'Sedang dipinjam',returned:'Dipulangkan',late:'Lewat pulang'},
- en:{title:'iPad SYSHHB',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
+ en:{title:'iPad SYSHHB',dept:'IT Department',cal:'Calendar',mine:'My Bookings',rules:'Rules',admin:'Admin',set:'Settings',out:'Sign out',signin:'Sign in with Microsoft',book:'Book iPad',total:'Total iPads',freeNow:'Free to book',myAct:'My active bookings',free:'free',full:'Full',closed:'Closed',nowork:'Non-working',pubhol:'Public holiday',soon:'—',pick:'Pick a date on the calendar.',ok:'OK, I understand and agree',read:'Please read to the end to continue.',cancel:'Cancel',close:'Close',
      from:'Date of use',to:'Return date',start:'Start time',end:'Return time',qty:'How many iPads',purpose:'What is it for',name:'NAME',job:'POSITION',div:'DEPARTMENT',avail:'units available for this time',submit:'Submit booking',sent:'Booking sent. Waiting for IT approval.',none:'No records.',print:'Print form',cancelB:'Cancel booking',sign:'Borrower signature (draw in the box)',clear:'Clear signature',
      pending:'Pending',approved:'Approved',rejected:'Rejected',cancelled:'Cancelled',collected:'On loan',returned:'Returned',late:'Overdue'}
 };
@@ -143,7 +143,9 @@ const level = f => f===0?'full':f<=S.settings.total*0.3?'few':'ok';
 const when = b => `${dmy(b.from)}, ${b.session?sName(b.session)+' ':''}(${b.start}–${b.end})`;
 const NOWORK = [0,5]; // Sunday, Friday: never bookable
 const noWork = d => NOWORK.includes(parse(d).getDay());
-const isClosed = d => noWork(d) || S.settings.closed.includes(d) || (!(S.settings.opened||[]).includes(d) && S.settings.offDays.includes(parse(d).getDay()));
+const holidays = () => S.settings.holidays||[];
+const holiday = d => holidays().find(h=>h.d===d);
+const isClosed = d => noWork(d) || !!holiday(d) || S.settings.closed.includes(d) || (!(S.settings.opened||[]).includes(d) && S.settings.offDays.includes(parse(d).getDay()));
 function earliest(){ // first bookable date = today + N working days
   let d=today(), n=leadDays();
   while(n>0){ d=addDays(d,1); if(!isClosed(d)) n--; }
@@ -735,25 +737,50 @@ function calView(m){
   for(let i=1;i<=n;i++){
     const d=`${S.month}-${pad(i)}`, am=sFree(d,'am'), pm=sFree(d,'pm');
     let cls,txt,dis=false;
-    if(S.edit){ const shut=isClosed(d); dis=d<today()||noWork(d); cls=dis?'off':shut?'full':'ok'; txt=noWork(d)?t('nowork'):dis?t('soon'):shut?t('closed'):(lang==='ms'?'Buka':'Open') }
-    else if(isClosed(d)){cls='off';txt=noWork(d)?t('nowork'):t('closed');dis=true}
+    if(S.edit){ const shut=isClosed(d); dis=d<today()||noWork(d)||!!holiday(d); cls=dis?'off':shut?'full':'ok'; txt=holiday(d)?t('pubhol'):noWork(d)?t('nowork'):dis?t('soon'):shut?t('closed'):(lang==='ms'?'Buka':'Open') }
+    else if(isClosed(d)){cls='off';txt=holiday(d)?t('pubhol'):noWork(d)?t('nowork'):t('closed');dis=true}
     else if(d<today()){cls='off';txt=t('soon');dis=true}
     else if(d<min){cls='off';txt=t('soon')}
     else {cls=am+pm===0?'full':level(Math.min(am,pm)); txt=chip('am',am)+chip('pm',pm)}
-    cells+=`<button class="day ${cls} ${S.sel===d?'sel':''}" data-a="day" data-d="${d}" ${dis?'disabled':''}><b>${i}</b><span>${txt}</span></button>`;
+    cells+=`<button class="day ${cls} ${S.sel===d?'sel':''}" data-a="day" data-d="${d}" ${holiday(d)?`title="${esc(holiday(d).name)}"`:''} ${dis?'disabled':''}><b>${i}</b><span>${txt}</span></button>`;
   }
   m.innerHTML=`<h2 style="margin-bottom:4px">${lang==='ms'?'Pilih tarikh':'Pick a date'}</h2>
 ${(()=>{const ms=lang==='ms'; const st=ms?[['Pilih tarikh','Tekan tarikh pada kalendar di bawah.'],['Pilih sesi','Pagi, Petang atau Sepanjang Hari.'],['Baca tatacara','Baca sehingga habis, kemudian tekan OK.'],['Isi dan hantar borang','Isi maklumat, tandatangan, kemudian hantar.']]:[['Pick a date','Tap a date on the calendar below.'],['Choose a session','Morning, Afternoon or Full Day.'],['Read the rules','Read to the end, then tap OK.'],['Fill in and submit','Fill in the details, sign, then submit.']];
-  return `<div class="howto">${st.map((x,i)=>`<div><b>${i+1}</b><span><strong>${x[0]}</strong><br>${x[1]}</span></div>`).join('')}</div><p class="mut howtip">ℹ️ ${ms?`Tempah sekurang-kurangnya ${leadDays()} hari bekerja lebih awal. Hari Jumaat dan Ahad tidak boleh ditempah. Jumlah iPad: <b>${S.settings.total}</b>.`:`Book at least ${leadDays()} working days ahead. Fridays and Sundays cannot be booked. Total iPads: <b>${S.settings.total}</b>.`}</p>`})()}
+  return `<div class="howto">${st.map((x,i)=>`<div><b>${i+1}</b><span><strong>${x[0]}</strong><br>${x[1]}</span></div>`).join('')}</div><p class="mut howtip">ℹ️ ${ms?`Tempah sekurang-kurangnya ${leadDays()} hari bekerja lebih awal. Hari Jumaat, Ahad dan cuti umum tidak boleh ditempah. Jumlah iPad: <b>${S.settings.total}</b>.`:`Book at least ${leadDays()} working days ahead. Fridays, Sundays and public holidays cannot be booked. Total iPads: <b>${S.settings.total}</b>.`}</p>`})()}
   ${S.user.admin?editBar():''}<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><button data-a="month" data-n="-1">‹</button>
    <b>${first.toLocaleDateString(loc,{month:'long',year:'numeric'})}</b><button data-a="month" data-n="1">›</button></div><div class="cal">${cells}</div>
    <p class="mut">🟩 ${lang==='ms'?'Banyak':'Plenty'} &nbsp; 🟨 ${lang==='ms'?'Hampir habis':'Few left'} &nbsp; 🟥 ${t('full')} &nbsp; ⬜ ${lang==='ms'?'Tidak dibuka':'Not open'}<br>${lang==='ms'?'Tempahan paling awal':'Earliest booking'}: <b>${dmy(min)}</b></p></div>`;
 }
 function editBar(){
-  if(!S.edit) return `<p style="margin-top:0"><button data-a="edit">✏️ Edit tarikh boleh tempah</button></p>`;
+  if(!S.edit) return `<p style="margin-top:0" class="row"><button data-a="edit">✏️ Edit tarikh boleh tempah</button><button data-a="hol">🎌 Cuti umum${holidays().length?` (${holidays().length})`:''}</button></p>`;
   return `<div class="card"><b>Mod edit:</b> klik tarikh untuk BUKA atau TUTUP. Disimpan terus. Jumaat dan Ahad tidak boleh ditempah.
     <div class="row" style="margin-top:10px;align-items:flex-end"><div><label>Dari</label><input type="date" id="r1" min="${today()}"></div><div><label>Hingga</label><input type="date" id="r2" min="${today()}"></div>
-    <button data-a="range" data-v="open">Buka julat</button><button data-a="range" data-v="shut" class="red">Tutup julat</button><button data-a="edit" class="pri">Selesai</button></div></div>`;
+    <button data-a="range" data-v="open">Buka julat</button><button data-a="range" data-v="shut" class="red">Tutup julat</button><button data-a="hol">🎌 Cuti umum</button><button data-a="edit" class="pri">Selesai</button></div></div>`;
+}
+
+/* ---------- public holidays: admin adds them, nobody can book on them ---------- */
+function holView(){
+  const list=[...holidays()].sort((a,b)=>a.d<b.d?-1:1), td=today();
+  const rows=list.length?`<div class="tbl" style="max-height:260px;overflow:auto"><table><tr><th>Tarikh</th><th>Cuti</th><th></th></tr>${list.map(h=>`<tr style="${h.d<td?'opacity:.5':''}"><td>${dmy(h.d)}</td><td>${esc(h.name)}</td><td><button type="button" class="red" data-a="holdel" data-d="${h.d}" aria-label="Buang ${esc(h.name)}">✖</button></td></tr>`).join('')}</table></div>`:'<p class="mut">Belum ada cuti umum.</p>';
+  $('#modal').innerHTML=`<div class="bg"><div class="box"><h3 style="margin-top:0">🎌 Cuti umum</h3>
+   <p class="mut">Tarikh di sini tidak boleh ditempah oleh sesiapa. Untuk cuti beberapa hari, isi Dari dan Hingga.</p>${rows}
+   <div class="grid2" style="margin-top:12px"><div><label>Dari</label><input type="date" id="h1" min="${td}"></div><div><label>Hingga (kosong = satu hari)</label><input type="date" id="h2" min="${td}"></div></div>
+   <div style="margin-top:8px"><label>Nama cuti</label><input id="hn" maxlength="60" placeholder="cth. Hari Kebangsaan"></div>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" data-a="closem">${t('close')}</button><button type="button" class="pri" data-a="holadd">+ Tambah cuti</button></div></div></div>`;
+}
+async function holAdd(){
+  const a=$('#h1').value, b=$('#h2').value||a, name=$('#hn').value.trim();
+  if(!a||b<a||a<today()||b>addDays(a,30)) return toast('Pilih tarikh cuti yang betul (maksimum 31 hari)');
+  if(!name) return toast('Isi nama cuti');
+  const map=new Map(holidays().map(h=>[h.d,h]));
+  for(let d=a, n=0; d<=b && n<32; d=addDays(d,1), n++) map.set(d,{d,name});
+  const list=[...map.values()].sort((x,y)=>x.d<y.d?-1:1);
+  await store.saveSettings({...S.settings,holidays:list}); holView(); render();
+  const hit=S.bookings.filter(x=>!x.deleted&&['pending','approved'].includes(x.status)&&x.from<=b&&x.to>=a).length;
+  toast(hit?`Disimpan. Perhatian: ${hit} tempahan sedia ada pada tarikh ini masih aktif, semak di Admin.`:'Disimpan');
+}
+async function holDel(d){
+  await store.saveSettings({...S.settings,holidays:holidays().filter(h=>h.d!==d)}); holView(); render(); toast('Dibuang');
 }
 async function setDates(list,open){
   const closed=new Set(S.settings.closed), opened=new Set(S.settings.opened||[]);
@@ -827,7 +854,7 @@ function formView(m){
     const v=Object.fromEntries(new FormData(f)); Object.assign(draft,v);
     const soon = !!draft.from && draft.from<earliest();
     draft.to=draft.from; [draft.start,draft.end]=draft.session?sTime(draft.session):['',''];
-    const problem = soon ? soonText() : draft.from&&isClosed(draft.from) ? t('closed') : '';
+    const problem = soon ? soonText() : draft.from&&holiday(draft.from) ? t('pubhol')+': '+holiday(draft.from).name : draft.from&&isClosed(draft.from) ? t('closed') : '';
     const chosen = !!(draft.from&&draft.session);
     const free = chosen&&!problem ? freeRange(S.days,draft.from,draft.to,draft.start,draft.end) : 0;
     f.qty.max=free||1;
@@ -1375,6 +1402,9 @@ document.addEventListener('click',async e=>{
     else if(a==='month'){const d=parse(S.month+'-01'); d.setMonth(d.getMonth()+ +el.dataset.n); S.month=ymd(d).slice(0,7); S.sel=null; render()}
     else if(a==='day'){ if(S.edit) await setDates([el.dataset.d],isClosed(el.dataset.d)); else if(el.dataset.d<earliest()) warnSoon(el.dataset.d);
       else {S.sel=el.dataset.d; render(); $('#modal').innerHTML=`<div class="bg"><div class="box">${dayPanel()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button data-a="closem">${t('close')}</button></div></div></div>`} }
+    else if(a==='hol') holView();
+    else if(a==='holadd') await holAdd();
+    else if(a==='holdel') await holDel(el.dataset.d);
     else if(a==='edit'){S.edit=!S.edit; S.sel=null; render()}
     else if(a==='range'){ const x=$('#r1').value, y=$('#r2').value;
       if(!x||!y||y<x||x<today()||y>addDays(x,365)) return toast('Pilih julat tarikh yang betul');
